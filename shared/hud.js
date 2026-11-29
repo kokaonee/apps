@@ -368,6 +368,9 @@ const PICK_FAILS = 10, DME_TIMEOUT_MS = 1500;
 const enumNum = (v, names) => (typeof v === 'number' ? v : v && names[v] !== undefined ? names[v] : null);
 // JSON.stringify replacer: without a message's counters and checksums (they change with every message)
 const noCounters = (k, v) => (/^(length|counter|dataID|crc.*|chl.*|alive.*|checksum.*|qualifier.*)$/i.test(k) ? undefined : v);
+// FASuS's 12-bit valueRequestSpeed arrives with its nibbles rotated: the limiter set to 30 / 40 / 100 km/h read 0xE01 /
+// 0x802 / 0x406 (G30, Nov 29, eight settings 30..100 all match); this turns it back into km/h (0xFFF, none, stays 0xFFF)
+const nibbleFix = (r) => (typeof r === 'number' ? ((r & 0xff) << 4) | (r >> 8) : r);
 const LDM_FN = { KEINE_LAENGSDYNAMIKFUNKTION_AKTIV: 0, XCC_AKTIV: 1, HDC_AKTIV: 2, SLD_AKTIV: 3 };
 const SPEED_GLIDE_MIN_MS = 60, SPEED_GLIDE_MAX_MS = 300, SPEED_RATE_LOG_MS = 60000;
 const GEAR_EVERY_MS = 2000, GEAR_RETRY_MS = 60000, GEAR_STALE_MS = 60000;   // gearbox oil changes slowly: the last value holds a minute
@@ -805,7 +808,7 @@ class HudApp {
             'de.bmw.infotainment.fasus.FASuS': {
                 displayDriverAssistenceSystemLongitudinalGuidance: (v) => {
                     if (!v) return;
-                    this._ldmFeed('fasus', { fn: enumNum(v.activeFunctionDriverAssistenceSystemLDM, LDM_FN), req: v.valueRequestSpeed,
+                    this._ldmFeed('fasus', { fn: enumNum(v.activeFunctionDriverAssistenceSystemLDM, LDM_FN), req: nibbleFix(v.valueRequestSpeed),
                         xcc: v.displayXCC, sld: v.displaySLD, reqShow: v.displayRequestSpeed, isa: v.statusISA2 }, v);
                 },
             },
@@ -2009,19 +2012,10 @@ class HudApp {
             case 'cruise': {      // "CC 120" / "LIM 120" while cruise control or the speed limiter is on
                 const g = this._ldmNow();
                 if (!g || (g.fn !== 1 && g.fn !== 3)) return '';
-                // the set speed only while it is plausible: the field read a constant 2050 on the car (G30, Nov 27), whatever was set
+                // the set speed only while it is plausible (km/h after nibbleFix)
                 const ok = (n) => isNum(n) && n >= 5 && n <= 300, ss = this.setSpeed && this.setSpeed.v;
                 const v = ok(g.req) ? ' ' + Math.round(g.req) : ok(ss) ? ' ' + Math.round(ss) : '';
                 return (g.fn === 3 ? 'LIM' : 'CC') + v;
-            }
-            case 'cruiseDbg': {   // temporary (0.19.31): the raw candidates for the set speed while CC / LIM is on, to read off on the car
-                const g = this._ldmNow();
-                if (!g) return '';
-                const by = this.ldmBy || {}, f = by.fasus, d = by.dass, ss = this.setSpeed;
-                const n = (v) => (v === undefined || v === null ? 'x' : typeof v === 'number' ? String(v) : String(v).slice(0, 6));
-                return 'F  ' + (f ? n(f.req) + ' ' + n(f.xcc) + ' ' + n(f.sld) + ' ' + n(f.reqShow) : 'x')
-                    + '   D  ' + (d ? n(d.req) + ' ' + n(d.xcc) + ' ' + n(d.sld) : 'x')
-                    + '   S  ' + (ss ? n(ss.v) + ' ' + n(ss.info) : 'x');
             }
             case 'autoH': {       // AUTO H while Auto Hold is on (green while it holds the car)
                 const g = this.standstill;

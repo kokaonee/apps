@@ -4,6 +4,7 @@ Newest first. Dates are when the build was pushed.
 
 ## Nov 29 2026
 
+- **Cluster Themes 0.19.32:** "CC" / "LIM" show the set speed: FASuS's valueRequestSpeed arrives with its nibbles rotated (limiter 30 km/h read 0xE01, 100 km/h 0x406); decoded back to km/h, checked against eight settings from 30 to 100 on the car. The temporary raw value line is gone again.
 - **Cluster Themes 0.19.31 (temporary):** While "CC" / "LIM" shows, a dim line under it shows the raw set speed candidates (F: FASuS request speed, XCC, SLD, request speed display; D: DASS request speed, XCC, SLD; S: DASS set speed, info), to find the right field on the car without its log.
 
 ## Nov 27 2026
