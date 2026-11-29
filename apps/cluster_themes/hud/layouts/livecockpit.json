@@ -753,6 +753,19 @@
       "align": "center"
     },
     {
+      "id": "cruise_dbg",
+      "type": "text",
+      "z": 5,
+      "x": 252,
+      "y": 456,
+      "w": 460,
+      "h": 26,
+      "text": "{{cruiseDbg}}",
+      "font": "s_label",
+      "color": "dim",
+      "align": "center"
+    },
+    {
       "id": "autoh",
       "type": "text",
       "z": 5,

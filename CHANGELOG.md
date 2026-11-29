@@ -2,6 +2,10 @@
 
 Newest first. Dates are when the build was pushed.
 
+## Nov 29 2026
+
+- **Cluster Themes 0.19.31 (temporary):** While "CC" / "LIM" shows, a dim line under it shows the raw set speed candidates (F: FASuS request speed, XCC, SLD, request speed display; D: DASS request speed, XCC, SLD; S: DASS set speed, info), to find the right field on the car without its log.
+
 ## Nov 27 2026
 
 - **Cluster Themes 0.19.30:** Second candidate for the cruise control / limiter set speed: the driver assistance function availability's `valueSetSpeed`, used when plausible; changes logged (`set speed: …`).

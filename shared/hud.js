@@ -2014,6 +2014,15 @@ class HudApp {
                 const v = ok(g.req) ? ' ' + Math.round(g.req) : ok(ss) ? ' ' + Math.round(ss) : '';
                 return (g.fn === 3 ? 'LIM' : 'CC') + v;
             }
+            case 'cruiseDbg': {   // temporary (0.19.31): the raw candidates for the set speed while CC / LIM is on, to read off on the car
+                const g = this._ldmNow();
+                if (!g) return '';
+                const by = this.ldmBy || {}, f = by.fasus, d = by.dass, ss = this.setSpeed;
+                const n = (v) => (v === undefined || v === null ? 'x' : typeof v === 'number' ? String(v) : String(v).slice(0, 6));
+                return 'F  ' + (f ? n(f.req) + ' ' + n(f.xcc) + ' ' + n(f.sld) + ' ' + n(f.reqShow) : 'x')
+                    + '   D  ' + (d ? n(d.req) + ' ' + n(d.xcc) + ' ' + n(d.sld) : 'x')
+                    + '   S  ' + (ss ? n(ss.v) + ' ' + n(ss.info) : 'x');
+            }
             case 'autoH': {       // AUTO H while Auto Hold is on (green while it holds the car)
                 const g = this.standstill;
                 return g && (g.autoH === 1 || g.autoH === 2) ? 'AUTO H' : '';
