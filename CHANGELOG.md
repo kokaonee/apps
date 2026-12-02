@@ -4,6 +4,7 @@ Newest first. Dates are when the build was pushed.
 
 ## Dec 2 2026
 
+- **Cluster Themes 0.19.35:** "LIM" is green too while the speed limiter is on.
 - **Cluster Themes 0.19.34:** "CC" is green while cruise control holds the speed and dim while it waits (after braking), from FASuS's displayXCC (88 vs 80) and displayRequestSpeed (10 vs 6) as read on the car; "LIM" stays white (the car reports no override on kickdown). The temporary raw line is gone.
 - **Cluster Themes 0.19.33 (temporary):** A dim line under "CC" / "LIM" shows the raw cruise control / limiter states (function, set speed, XCC display raw and nibble-fixed, SLD display, request speed display, ISA) whenever the car sends them, to tell active from standby on the car.
 

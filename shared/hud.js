@@ -2879,9 +2879,11 @@ class HudApp {
 
     /** "colorFrom" on a text widget: a colour for its state (Auto Hold green while it holds the car), else null. */
     _colorFrom(what) {
-        if (what === 'cruise') {   // CC green while cruise control holds the speed, dim while it waits (after braking)
+        if (what === 'cruise') {   // CC green while cruise control holds the speed, dim while it waits (after braking); LIM green
             const g = this._ldmNow();
-            if (!g || g.fn !== 1) return null;
+            if (!g) return null;
+            if (g.fn === 3) return LIGHTS.green.concat(255);   // the car reports no limiter standby / override (kickdown)
+            if (g.fn !== 1) return null;
             // FASuS on the G30 (Dec 2): displayXCC 88 / displayRequestSpeed 10 while it holds the speed, 80 / 6 on standby
             const on = (isNum(g.xcc) && (g.xcc & 0x08) !== 0) || g.reqShow === 10;
             return on ? LIGHTS.green.concat(255) : 'dim';
