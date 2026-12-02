@@ -440,16 +440,17 @@ class Page {
         // live state from waze.js: the map showing, waiting, the Waze app busy, Waze on Cluster missing
         const info = this.hud.waze ? this.hud.waze.info() : { text: 'Not available in this app', up: false, ok: false };
         let text = info.text;
-        if (this.get('mapInTheme') && !this.hud.mapLayout && this.hud.activeName !== 'off') text = 'This theme has no map version (GT3, Sport and M do)';
+        if (this.get('mapInTheme') && !this.hud.mapLayout && this.hud.activeName !== 'off') text = 'This theme has no map version (GT3, Sport, M, M view and Vector do)';
         glass(cv, CX, y, w, 46, false);
         cv.circle(CX + 26, y + 23, 7, info.up ? C.live : info.ok ? C.dim : '#e0a340');
         cv.text(text, CX + 46, y + 30, 18, info.up ? C.live : C.text, { literal: true });
         y += 54;
         note(cv, CX, y + 26, [
-            'On: GT3, Sport and M open a window in the middle and Waze on Cluster draws its map in it, above',
-            'BMW\'s own map view, so nothing shows twice. When the map goes away the theme fills back in.',
-            'While on, Waze\'s map on the HUD is off (the cluster and the HUD share one picture).',
-            'Needs robertnisipeanu\'s Waze on Cluster. Turning this off gives Waze its usual place back.',
+            'On: GT3, Sport, M, M view and Vector open a window in the middle and Waze\'s map shows in it,',
+            'above BMW\'s own map view, so nothing shows twice. When the map goes away the theme fills back in.',
+            'Needs robertnisipeanu\'s Maps on cluster (its waze-on-cluster part 0.14.5 or newer)',
+            'with cluster-render 0.8.2 or newer.',
+            'Turning this off gives Waze its usual place back.',
         ]);
     }
 
@@ -628,10 +629,10 @@ class Page {
         // the page's room depends on the screen (bottom 512 without extra room below it): compact rows (46 high,
         // 52 apart) when the full ones, the drive mode check and the status line don't all fit, tight ones (40, 46)
         // when even those don't, and last one more row on the left with the rows 44 apart, so the check has room
-        // under the right column (Cluster Themes' 16 rows with the check on)
+        // under the right column; 17 rows and the check on the smallest screen need them 40 apart (Cluster Themes)
         const fits = (h, pitch, per) => 84 + (per - 1) * pitch + h <= bottom - 24 &&
             84 + (keys.length - per) * pitch + 10 + 20 * diag.length <= bottom - 24;
-        const tiers = [[56, 64, half], [46, 52, half], [40, 46, half], [40, 44, half + 1]];
+        const tiers = [[56, 64, half], [46, 52, half], [40, 46, half], [40, 44, half], [40, 44, half + 1], [38, 40, half + 1]];
         const [h, pitch, per] = tiers.find((t) => fits(t[0], t[1], t[2])) || tiers[tiers.length - 1];
         keys.forEach((k, i) => {
             const x = CX + (i < per ? 0 : colW + 24), y = 84 + (i % per) * pitch;

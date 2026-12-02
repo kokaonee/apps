@@ -4,6 +4,7 @@ Newest first. Dates are when the build was pushed.
 
 ## Dec 2 2026
 
+- **Cluster Themes 0.19.36:** merged bimmer-lab/apps up to Cluster Themes 0.19.11 (Power setting hp / kW, Maps on cluster naming, upstream's own Waze map hosting, which replaces this fork's). Live Cockpit's map window uses it.
 - **Cluster Themes 0.19.35:** "LIM" is green too while the speed limiter is on.
 - **Cluster Themes 0.19.34:** "CC" is green while cruise control holds the speed and dim while it waits (after braking), from FASuS's displayXCC (88 vs 80) and displayRequestSpeed (10 vs 6) as read on the car; "LIM" stays white (the car reports no override on kickdown). The temporary raw line is gone.
 - **Cluster Themes 0.19.33 (temporary):** A dim line under "CC" / "LIM" shows the raw cruise control / limiter states (function, set speed, XCC display raw and nibble-fixed, SLD display, request speed display, ISA) whenever the car sends them, to tell active from standby on the car.
@@ -45,6 +46,13 @@ Newest first. Dates are when the build was pushed.
 - **Cluster Themes 0.19.12:** Live Cockpit's speed and gear figures are drawn by the graphics chip now, the same way as the needles: a new value is one small message instead of new pixels, so the figures keep up with the needles (they lagged behind while driving).
 - **Cluster Themes 0.19.11:** Live Cockpit's speed and gear figures update up to 10 times a second instead of 5.
 - **Cluster Themes 0.19.10:** a new theme, **Live Cockpit**, after BMW's own Live Cockpit Professional standard view: the speed scale on the left, the rev scale on the right (round lines like M view's), the speed under the line and the gear over it, an orange-red needle with BMW's red glow. Four bracket gauges like BMW's sport displays, labelled **Coolant**, **Oil**, **EGS** (gearbox oil) and **Mileage** (fuel consumption now), with the average consumption beside it from BMW's own trip computer (trip 1). For plug-in hybrids the high-voltage battery sits in the lower right corner. The Waze map opens in the middle. New readouts: **Gearbox oil temperature**, **Fuel consumption now** and **Fuel consumption, this drive**, read from the engine unit over the read-only link (fuel flow 5656, gearbox temperature 4650 on the B48 / B58 DME, from cauliflowermossgrape's Live Data catalog). Not yet tested on a car.
+## Nov 28 2026
+
+- **Cluster Themes 0.19.11, HUD Widgets 0.15.10:** a **Power** setting in Cluster Themes (issue #37): hp or kW, whatever the speed unit. It starts on Match speed (hp with mph, kW with km/h), so nothing changes until you pick one. The Map tab and the README now use the new name of robertnisipeanu's app, Maps on cluster (it was Waze on Cluster). Not yet tested on a car.
+
+## Nov 24 2026
+
+- **Cluster Themes 0.19.10, HUD Widgets 0.15.9:** "Show Waze map inside the theme" works again. Waze on Cluster 0.10.10 and newer stopped taking the way the theme used to move its map, so no theme showed the map and the Map tab stayed on "Moving the map into the theme". The theme now asks cluster-render to show the map in its window, a way robertnisipeanu added after we asked (robertnisipeanu/idrive-apps#250). It needs Maps on cluster (its waze-on-cluster part 0.14.5 or newer) and cluster-render 0.8.2 or newer. GT3, Sport, M, M view and Vector show the same part of the map as before. The holiday lights show again when a badge is set (on some themes they found no room). M view's top line now runs into its corner in one smooth sweep instead of bending suddenly. Not yet tested on a car.
 
 ## Nov 22 2026
 
