@@ -2017,12 +2017,6 @@ class HudApp {
                 const v = ok(g.req) ? ' ' + Math.round(g.req) : ok(ss) ? ' ' + Math.round(ss) : '';
                 return (g.fn === 3 ? 'LIM' : 'CC') + v;
             }
-            case 'cruiseDbg': {   // temporary (0.19.33): FASuS's raw states, always while the message comes, to read off on the car
-                const f = (this.ldmBy || {}).fasus;
-                if (!f) return '';
-                const n = (v) => (v === undefined || v === null ? 'x' : typeof v === 'number' ? String(v) : String(v).replace(/_/g, ' ').slice(0, 10));
-                return 'F' + n(f.fn) + '  V ' + n(f.req) + '  X ' + n(f.xcc) + ' ' + n(nibbleFix(f.xcc)) + '  S ' + n(f.sld) + '  R ' + n(f.reqShow) + '  I ' + n(f.isa);
-            }
             case 'autoH': {       // AUTO H while Auto Hold is on (green while it holds the car)
                 const g = this.standstill;
                 return g && (g.autoH === 1 || g.autoH === 2) ? 'AUTO H' : '';
@@ -2885,6 +2879,13 @@ class HudApp {
 
     /** "colorFrom" on a text widget: a colour for its state (Auto Hold green while it holds the car), else null. */
     _colorFrom(what) {
+        if (what === 'cruise') {   // CC green while cruise control holds the speed, dim while it waits (after braking)
+            const g = this._ldmNow();
+            if (!g || g.fn !== 1) return null;
+            // FASuS on the G30 (Dec 2): displayXCC 88 / displayRequestSpeed 10 while it holds the speed, 80 / 6 on standby
+            const on = (isNum(g.xcc) && (g.xcc & 0x08) !== 0) || g.reqShow === 10;
+            return on ? LIGHTS.green.concat(255) : 'dim';
+        }
         if (what === 'autoH') { const g = this.standstill; return g && g.autoH === 2 ? LIGHTS.green.concat(255) : null; }
         return null;
     }

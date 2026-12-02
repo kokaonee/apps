@@ -750,20 +750,8 @@
       "text": "{{cruise}}",
       "font": "s_label",
       "color": "fg",
-      "align": "center"
-    },
-    {
-      "id": "cruise_dbg",
-      "type": "text",
-      "z": 5,
-      "x": 202,
-      "y": 456,
-      "w": 560,
-      "h": 26,
-      "text": "{{cruiseDbg}}",
-      "font": "s_label",
-      "color": "dim",
-      "align": "center"
+      "align": "center",
+      "colorFrom": "cruise"
     },
     {
       "id": "autoh",
