@@ -2,6 +2,10 @@
 
 Newest first. Dates are when the build was pushed.
 
+## Dec 2 2026
+
+- **Cluster Themes 0.19.33 (temporary):** A dim line under "CC" / "LIM" shows the raw cruise control / limiter states (function, set speed, XCC display raw and nibble-fixed, SLD display, request speed display, ISA) whenever the car sends them, to tell active from standby on the car.
+
 ## Nov 29 2026
 
 - **Cluster Themes 0.19.32:** "CC" / "LIM" show the set speed: FASuS's valueRequestSpeed arrives with its nibbles rotated (limiter 30 km/h read 0xE01, 100 km/h 0x406); decoded back to km/h, checked against eight settings from 30 to 100 on the car. The temporary raw value line is gone again.
