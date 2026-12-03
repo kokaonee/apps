@@ -1805,7 +1805,7 @@ uniform float u_cum[16];   // arc length at each point
 uniform float u_n;         // points used
 uniform vec4 u_scale;      // arc length at 0 and at the top mark, at the knot (u_knot), the line's whole length
 uniform float u_tickLean; // > 0: the marks lean towards the middle (BMW's slant): square off the line plus this much of +x (left frame)
-uniform vec2 u_set;        // cruise control / limiter set speed 0..1 (< 0: none), and 1 acting (green) / 0.5 standby (grey)
+uniform vec2 u_set;        // cruise control / limiter set speed 0..1 (< 0: none; sent only at a standstill), y unused
 uniform float u_skN;       // > 1: the scale follows a table (BMW's marks traced from a photo): u_skN arc lengths of the
 uniform float u_sk[12];    // numbered marks, evenly in value between them; u_tv the vector from each numbered mark's point
 uniform vec2 u_tv[12];     // on the line to its inner end (the long marks' slant and length)
@@ -2094,7 +2094,8 @@ void main() {
             float fade = 1.0 - smoothstep(0.85, 1.0, hseg);
             c = put(c, NEEDLE * 0.6, exp(-dn / 5.0) * fade * 0.35);
             c = put(c, NEEDLE, cov(dn - 2.6) * fade);
-            // the set speed: a thin second needle over it, reaching out past the rim (to check marks against the needle)
+            // the set speed (only sent at a standstill, to check the needle against the marks): a second needle in exactly
+            // the speed needle's place and shape at that speed
             if (!right && u_set.x >= 0.0) {
                 float xs = clamp(u_set.x, 0.0, 1.0) * (u_skN - 1.0), ssk = u_sk[0];
                 vec2 tvs = u_tv[0];
@@ -2108,11 +2109,12 @@ void main() {
                 vec2 Ps, tgs;
                 lcpAt(ssk, Ps, tgs);
                 vec2 sdir = normalize(tvs);
-                vec2 m0 = Ps - sdir * 16.0, m1 = Ps + sdir * 60.0;
+                vec2 m0 = Ps - sdir * 9.0, m1 = Ps + sdir * 52.0;
                 pa = q - m0; ba = m1 - m0;
                 hseg = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
-                vec3 sc = u_set.y > 0.75 ? vec3(0.25, 0.9, 0.35) : vec3(0.62);
-                c = put(c, sc, cov(length(pa - ba * hseg) - 0.8));
+                float ds = length(pa - ba * hseg), sf = 1.0 - smoothstep(0.85, 1.0, hseg);
+                c = put(c, NEEDLE * 0.6, exp(-ds / 5.0) * sf * 0.35);
+                c = put(c, NEEDLE, cov(ds - 2.6) * sf);
             }
         } else {
             float across = abs(s - sv);

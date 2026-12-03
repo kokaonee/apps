@@ -3211,8 +3211,9 @@ class HudApp {
                 q(isNum(rpm) ? rpm / MVIEW_RPM : 0), q(isNum(fuel) ? fuel : 0), isNum(soc) ? q(soc / 100) : -1,
                 tq(oil), tq(gt), lim && isNum(oil) && oil > lim ? blink : 0, isNum(gt) && gt > GEAR_HOT ? blink : 0,
                 tq(cool), isNum(cons) ? q(cons / LCP_CONS) : -1, limC && isNum(cool) && cool > limC ? blink : 0, 0];
-            // the set speed of cruise control / the limiter as a second, thin needle (green while it acts, grey on standby)
-            const ss = this._setSpeedNow();
+            // standing with the limiter / cruise control set: a second needle at the set speed, in exactly the needle's place
+            // (to check the needle against the marks without driving)
+            const ss = isNum(sp) && sp < 2 ? this._setSpeedNow() : null;
             vals.push(ss ? q((us ? ss.v * 0.621371 : ss.v) / MVIEW_SPEED[us ? 'us' : 'metric']) : -1, ss ? (ss.on ? 1 : 0.5) : 0);
             const key = vals.join('|');
             if (!force && key === x.last) return;
