@@ -31,8 +31,11 @@ base = mv['widgets'][0]
 # outermost point at about 120 km/h, from there a straight slant down to a rounded corner and the bottom line (no
 # upright side any more). Corners traced from the photo and scaled to this layout (scale top y 64, bottom y 636, the
 # outermost point x 104). SHAPE's radii equal RADII here, so solve_corners leaves the corners where they are.
-SHAPE = [(842, 619, 0), (776, 619, 20), (752, 636, 20), (300, 636, 80), (96, 346, 150), (250, 122, 360), (742, 64, 0)]
-RADII = [0, 20, 20, 80, 150, 360, 0]
+# Below 120 (photo, Dec 3 2026): not straight but a gentle outward curve, steep under 120, flatter towards 30, then a
+# tight bend into the bottom line: a wide-radius corner in the slant's middle plus a small one at the bottom.
+SHAPE = [(842, 619, 0), (776, 619, 20), (752, 636, 20), (300, 636, 60), (164, 498, 300), (96, 346, 150), (250, 122, 360),
+         (742, 64, 0)]
+RADII = [0, 20, 20, 60, 300, 150, 360, 0]
 KEEP_Y = {1, 2, 3}       # the corners of the bottom lines stay at their height (level lines)
 
 # The two diagonal sides (30-120 and 150-210 km/h; the rev scale is the mirror) bow outwards a little (user, Nov 23
