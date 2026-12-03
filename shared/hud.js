@@ -2043,10 +2043,8 @@ class HudApp {
             case 'cruise': {      // "CC 120" / "LIM 120" while cruise control or the speed limiter is on
                 const g = this._ldmNow();
                 if (!g || (g.fn !== 1 && g.fn !== 3)) return '';
-                // the set speed only while it is plausible (km/h after nibbleFix)
-                const ok = (n) => isNum(n) && n >= 5 && n <= 300, ss = this.setSpeed && this.setSpeed.v;
-                const v = ok(g.req) ? ' ' + Math.round(g.req) : ok(ss) ? ' ' + Math.round(ss) : '';
-                return (g.fn === 3 ? 'LIM' : 'CC') + v;
+                const s = this._setSpeedNow();
+                return (g.fn === 3 ? 'LIM' : 'CC') + (s ? ' ' + Math.round(s.v) : '');
             }
             case 'autoH': {       // AUTO H while Auto Hold is on (green while it holds the car)
                 const g = this.standstill;
@@ -2939,6 +2937,17 @@ class HudApp {
         return on(by.fasus) ? by.fasus : on(by.dass) ? by.dass : null;
     }
 
+    /** Cruise control / limiter set speed now (km/h) and whether it acts (CC holding, LIM on), or null. */
+    _setSpeedNow() {
+        const g = this._ldmNow();
+        if (!g || (g.fn !== 1 && g.fn !== 3)) return null;
+        // only while plausible (km/h after nibbleFix)
+        const ok = (n) => isNum(n) && n >= 5 && n <= 300, ss = this.setSpeed && this.setSpeed.v;
+        const v = ok(g.req) ? g.req : ok(ss) ? ss : null;
+        if (v === null) return null;
+        return { v, on: this._colorFrom('cruise') !== 'dim' };
+    }
+
     /** "colorFrom" on a text widget: a colour for its state (Auto Hold green while it holds the car), else null. */
     _colorFrom(what) {
         if (what === 'cruise') {   // CC green while cruise control holds the speed, dim while it waits (after braking); LIM green
@@ -3202,6 +3211,9 @@ class HudApp {
                 q(isNum(rpm) ? rpm / MVIEW_RPM : 0), q(isNum(fuel) ? fuel : 0), isNum(soc) ? q(soc / 100) : -1,
                 tq(oil), tq(gt), lim && isNum(oil) && oil > lim ? blink : 0, isNum(gt) && gt > GEAR_HOT ? blink : 0,
                 tq(cool), isNum(cons) ? q(cons / LCP_CONS) : -1, limC && isNum(cool) && cool > limC ? blink : 0, 0];
+            // the set speed of cruise control / the limiter as a second, thin needle (green while it acts, grey on standby)
+            const ss = this._setSpeedNow();
+            vals.push(ss ? q((us ? ss.v * 0.621371 : ss.v) / MVIEW_SPEED[us ? 'us' : 'metric']) : -1, ss ? (ss.on ? 1 : 0.5) : 0);
             const key = vals.join('|');
             if (!force && key === x.last) return;
             x.last = key;
@@ -3209,6 +3221,7 @@ class HudApp {
             x.c.uniform(x.ref, 'u_rpm', [vals[1]]);
             x.c.uniform(x.ref, 'u_fuel', [vals[2]]);
             x.c.uniform(x.ref, 'u_soc', [vals[3]]);
+            x.c.uniform(x.ref, 'u_set', vals.slice(12, 14));
             x.c.uniform(x.ref, 'u_barV', vals.slice(4, 8));
             x.c.uniform(x.ref, 'u_barV2', vals.slice(8, 12));
         } else if (w.type === 'mdash') {
