@@ -194,10 +194,39 @@ _s1 = TOTAL - 30
 scale = [round(s_at_x(405, 636), 1), round(_s1, 1), round(_outermost(), 1), KNOT]
 
 
+# Dec 3 2026: BMW's numbered marks traced from the user's photo laid over this layout (the photo scaled as the outline,
+# tools/ref): for 0, 30 .. 330 km/h the mark's point on the line and its inner end (layout px, left half). The scale follows
+# them (the shader's u_sk / u_tv): values in between evenly, each mark's slant and length as BMW's (long on the sides, short
+# along the top, where the numbers sit close to the line); the rev scale and mph use the same table by fraction.
+OEM_MARKS = [((405, 640), (423, 600)), ((293, 620), (347, 587)), ((207, 543), (270, 522)), ((143, 457), (213, 438)),
+             ((100, 355), (167, 355)), ((147, 270), (220, 278)), ((230, 202), (293, 220)), ((320, 143), (353, 160)),
+             ((420, 107), (443, 130)), ((525, 90), (547, 109)), ((633, 82), (667, 97)), ((740, 70), (748, 100))]
+# and where BMW's numbers sit (their centres, same photo): along the marks on the sides, beside them along the top
+OEM_LABELS = [(473, 580), (365, 582), (297, 519), (239, 435), (203, 355), (252, 278), (323, 221), (387, 173), (470, 149),
+              (561, 131), (652, 125), (737, 117)]
+LABEL_VEC = [(lx - e[0], ly - e[1]) for (lx, ly), (b, e) in zip(OEM_LABELS, OEM_MARKS)]
+SCALE_TABLE = [round(s_at_x(*b), 1) for b, e in OEM_MARKS]
+TICK_VEC = []
+for (b, e), sk in zip(OEM_MARKS, SCALE_TABLE):
+    (px, py), _ = at(sk)
+    TICK_VEC.append([round(e[0] - px, 1), round(e[1] - py, 1)])
+scale = [SCALE_TABLE[0], SCALE_TABLE[-1], 0, 0]
+
+
 def scale_s(f):
-    """Arc length of the scale's fraction f (0..1), at the shader's two rates."""
-    s0, s1, sm, kn = scale
-    return s0 + (sm - s0) * f / kn if f < kn else sm + (s1 - sm) * (f - kn) / (1 - kn)
+    """Arc length of the scale's fraction f (0..1), along the traced table."""
+    x = min(max(f, 0), 1) * (len(SCALE_TABLE) - 1); i = min(int(x), len(SCALE_TABLE) - 2)
+    return SCALE_TABLE[i] + (SCALE_TABLE[i + 1] - SCALE_TABLE[i]) * (x - i)
+
+
+def label_vec(f):
+    x = min(max(f, 0), 1) * (len(LABEL_VEC) - 1); i = min(int(x), len(LABEL_VEC) - 2); h = x - i
+    return LABEL_VEC[i][0] + (LABEL_VEC[i + 1][0] - LABEL_VEC[i][0]) * h, LABEL_VEC[i][1] + (LABEL_VEC[i + 1][1] - LABEL_VEC[i][1]) * h
+
+
+def tick_vec(f):
+    x = min(max(f, 0), 1) * (len(TICK_VEC) - 1); i = min(int(x), len(TICK_VEC) - 2); h = x - i
+    return [TICK_VEC[i][0] + (TICK_VEC[i + 1][0] - TICK_VEC[i][0]) * h, TICK_VEC[i][1] + (TICK_VEC[i + 1][1] - TICK_VEC[i][1]) * h]
 
 # the marks and numbers lean towards the middle instead of standing square off the line, as BMW's (photo, Dec 3 2026:
 # square only at 120 km/h, where the line is upright; above it they slant down-right, below it up-right): the direction
@@ -242,7 +271,7 @@ widgets = [{
     'bar': BAR, 'bar2': BAR2,
     'panel': PANEL,
     # the map window: the whole middle between the panels' chevron edges, faded at the edges (BMW's own map view)
-    'tickLean': TICK_LEAN,
+    'tickLean': TICK_LEAN, 'scaleTable': SCALE_TABLE, 'tickVec': TICK_VEC,
     'hole': [500, HOLE_T, 920, HOLE_B - HOLE_T], 'holeWhen': 'mapUp', 'holeInset': 0, 'holeChevron': 45, 'panelRound': PANEL_ROUND,
 }]
 
@@ -255,13 +284,12 @@ def numbers(prefix, labels, toggle=None, right=False):
     n = len(labels) - 1
     m = json.load(open(os.path.join(FONTS, 'l_scale.json'))); m = m.get('metrics', m)
     for k, t in enumerate(labels):
-        (x, y), (nx, ny) = at(scale_s(k / n))
+        (x, y), _ = at(scale_s(k / n))
+        tv = tick_vec(k / n); tl = math.hypot(*tv); nx, ny = tv[0] / tl, tv[1] / tl
         # set towards a point in the dial's middle (NUM_TOWARD) rather than straight in from the line: round the tight
         # outer corner the numbers then keep their spacing, as BMW's (its long marks point the same way)
-        nx, ny = nx + TICK_LEAN, ny; nl = math.hypot(nx, ny); nx, ny = nx / nl, ny / nl   # along the slanted long mark
-        hw = sum(m['glyphs'][c]['advance'] for c in t) / 2; hh = 12
-        off = PANEL[3] + 14 + hw * abs(nx) + hh * abs(ny)       # past the long mark's end (PANEL[3] + 6 px)
-        cx, cy = x + nx * off, y + ny * off
+        lv = label_vec(k / n)
+        cx, cy = x + tv[0] + lv[0], y + tv[1] + lv[1]     # from the mark's inner end as BMW's number sits from it
         if right: cx = W - cx
         w = dict(id='%s%d' % (prefix, k), type='text', z=5, x=int(round(cx - 55)), y=int(round(cy - 13)), w=110, h=27,
                  text=t, font='l_scale', color='fg', align='center')

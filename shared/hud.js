@@ -2459,6 +2459,15 @@ class HudApp {
             c.uniform(ref, 'u_scale', [w.scale[0], w.scale[1], isNum(w.scale[2]) ? w.scale[2] : 0, acc]);
             if (w.type === 'lcp') c.uniform(ref, 'u_knot', [isNum(w.scale[3]) ? w.scale[3] : 0]);
             if (w.type === 'lcp') c.uniform(ref, 'u_tickLean', [isNum(w.tickLean) ? w.tickLean : 0]);
+            if (w.type === 'lcp') {   // the traced marks (scaleTable: arc lengths of the numbered marks; tickVec: [dx, dy] each)
+                const st = Array.isArray(w.scaleTable) ? w.scaleTable.slice(0, 12) : [], tv = Array.isArray(w.tickVec) ? w.tickVec.slice(0, 12) : [];
+                const sk = st.concat([]), tva = [];
+                while (sk.length < 12) sk.push(0);
+                for (let i = 0; i < 12; i++) { const v = tv[i] || [1, 0]; tva.push(v[0], v[1]); }
+                c.uniform(ref, 'u_skN', [st.length >= 2 && tv.length === st.length ? st.length : 0]);
+                c.uniform(ref, 'u_sk', sk, { type: 'float' });
+                c.uniform(ref, 'u_tv', tva, { type: 'vec2' });
+            }
             const us = this.setting('units') === 'us';
             c.uniform(ref, 'u_ticks', us ? [10, 2, 8, 2] : [11, 3, 8, 2]);   // a mark every 10 mph / 10 km/h; every 500 rpm
             const [redFrom, orange] = this._redMarks(MVIEW_RPM);

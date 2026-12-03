@@ -1805,6 +1805,9 @@ uniform float u_cum[16];   // arc length at each point
 uniform float u_n;         // points used
 uniform vec4 u_scale;      // arc length at 0 and at the top mark, at the knot (u_knot), the line's whole length
 uniform float u_tickLean; // > 0: the marks lean towards the middle (BMW's slant): square off the line plus this much of +x (left frame)
+uniform float u_skN;       // > 1: the scale follows a table (BMW's marks traced from a photo): u_skN arc lengths of the
+uniform float u_sk[12];    // numbered marks, evenly in value between them; u_tv the vector from each numbered mark's point
+uniform vec2 u_tv[12];     // on the line to its inner end (the long marks' slant and length)
 uniform float u_knot;      // 0..1: the scale runs at two rates, 0..u_knot of it up to u_scale.z, the rest beyond (0 = one rate)
 uniform vec4 u_ticks;      // speed: numbered marks, steps per number; rpm: the same
 uniform float u_speed;     // 0..1
@@ -1913,6 +1916,20 @@ void main() {
     bool pw = kn > 0.0 && kn < 1.0;
     float sv = pw ? (v < kn ? mix(s0, sm, v / kn) : mix(sm, s1, (v - kn) / (1.0 - kn))) : mix(s0, s1, v);
     float f = pw ? (s < sm ? kn * (s - s0) / (sm - s0) : kn + (1.0 - kn) * (s - sm) / (s1 - sm)) : (s - s0) / (s1 - s0);
+    float segL = s1 - s0;      // with the table: the arc length of the segment s lies in (one value step's worth)
+    if (u_skN > 1.5) {
+        float nS = u_skN - 1.0, xv = clamp(v, 0.0, 1.0) * nS;
+        float sa = u_sk[0], sb = u_sk[1], fa = 0.0;
+        sv = u_sk[0];
+        for (int i = 0; i < 11; i++) {
+            if (float(i) >= nS) break;
+            float a0 = u_sk[i], a1 = u_sk[i + 1];
+            if (xv >= float(i)) sv = mix(a0, a1, clamp(xv - float(i), 0.0, 1.0));
+            if (s >= a0 || i == 0) { sa = a0; sb = a1; fa = float(i); }
+        }
+        f = (fa + (s - sa) / max(sb - sa, 0.001)) / nS;
+        segL = (sb - sa) * nS;
+    }
 
     // the dark panel inside the scale, and how far a point is inside its chevron edge (inner)
     vec2 t = u_panel.xy, m = u_panel.zw, b = u_panelB.xy;
@@ -1957,7 +1974,7 @@ void main() {
         // the marks inside it: a long one at each number and a short one between two
         vec2 tk = right ? u_ticks.zw : u_ticks.xy;
         float nN = tk.x * tk.y;
-        float stp = pw ? (s < sm ? (sm - s0) / (kn * nN) : (s1 - sm) / ((1.0 - kn) * nN)) : (s1 - s0) / nN;
+        float stp = u_skN > 1.5 ? segL / nN : pw ? (s < sm ? (sm - s0) / (kn * nN) : (s1 - sm) / ((1.0 - kn) * nN)) : (s1 - s0) / nN;
         float tt = f * nN;
         if (u_tickLean > 0.0) {
             // slanted marks (BMW's): each from its point on the line, leaning towards the middle; the point found by stepping along
@@ -1969,6 +1986,16 @@ void main() {
                 float len = major ? max(u_panelB.z + 6.0, 24.0) : 12.0;
                 vec2 P = bn + bt * (k - tt) * stp;
                 vec2 dir = normalize(vec2(-bt.y, bt.x) + vec2(u_tickLean, 0.0));
+                if (u_skN > 1.5) {   // the traced marks: their slant and length, in between interpolated
+                    float xk = k / nN * (u_skN - 1.0);
+                    vec2 tv = u_tv[0];
+                    for (int i = 0; i < 11; i++) {
+                        if (float(i) >= u_skN - 1.0) break;
+                        if (xk >= float(i)) tv = mix(u_tv[i], u_tv[i + 1], clamp(xk - float(i), 0.0, 1.0));
+                    }
+                    dir = normalize(tv);
+                    if (major) len = length(tv);
+                }
                 vec2 a0 = P + dir * 1.5, a1 = P + dir * len;
                 vec2 pa = q - a0, ba = a1 - a0;
                 float hseg = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
