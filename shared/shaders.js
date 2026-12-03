@@ -1804,6 +1804,7 @@ uniform vec4 u_arc[16];    // piece i (point i to i + 1): arc centre x, y, radiu
 uniform float u_cum[16];   // arc length at each point
 uniform float u_n;         // points used
 uniform vec4 u_scale;      // arc length at 0 and at the top mark, at the knot (u_knot), the line's whole length
+uniform float u_tickLean; // > 0: the marks lean towards the middle (BMW's slant): square off the line plus this much of +x (left frame)
 uniform float u_knot;      // 0..1: the scale runs at two rates, 0..u_knot of it up to u_scale.z, the rest beyond (0 = one rate)
 uniform vec4 u_ticks;      // speed: numbered marks, steps per number; rpm: the same
 uniform float u_speed;     // 0..1
@@ -1879,6 +1880,7 @@ void main() {
     // the nearest point of the line: its arc length s and the signed distance sd (+ inside the scale); the corners
     // are true arcs (as mview), so the curve stays round
     float best = 1e6, s = 0.0, sd = 0.0;
+    vec2 bn = vec2(0.0), bt = vec2(1.0, 0.0);   // the nearest point of the line and its direction there
     for (int i = 0; i < 15; i++) {
         if (float(i) >= u_n - 1.0) break;
         vec2 a = u_path[i], b = u_path[i + 1];
@@ -1902,7 +1904,7 @@ void main() {
         }
         vec2 d = q - n;
         float dist = length(d);
-        if (dist < best) { best = dist; s = u_cum[i] + along; sd = t.x * d.y - t.y * d.x; }
+        if (dist < best) { best = dist; s = u_cum[i] + along; sd = t.x * d.y - t.y * d.x; bn = n; bt = t; }
     }
     float total = u_scale.w, s0 = u_scale.x, s1 = u_scale.y;
     float v = right ? u_rpm : u_speed;
@@ -1956,13 +1958,32 @@ void main() {
         vec2 tk = right ? u_ticks.zw : u_ticks.xy;
         float nN = tk.x * tk.y;
         float stp = pw ? (s < sm ? (sm - s0) / (kn * nN) : (s1 - sm) / ((1.0 - kn) * nN)) : (s1 - s0) / nN;
-        float tt = f * nN, k = floor(tt + 0.5);
-        float along = abs(tt - k) * stp;
-        bool major = mod(k, tk.y) < 0.5;
-        float len = major ? max(u_panelB.z + 4.0, 24.0) : 11.0;   // the long ones across the dark band to the numbers
-        if (k >= 0.0 && k <= tk.x * tk.y && sd > 0.0) {
-            float a = cov(along - (major ? 1.1 : 0.9)) * cov(sd - len) * smoothstep(2.0, 4.0, sd);
-            c = put(c, major ? WHITE * 0.85 : GREY, a);
+        float tt = f * nN;
+        if (u_tickLean > 0.0) {
+            // slanted marks (BMW's): each from its point on the line, leaning towards the middle; the point found by stepping along
+            // the line's direction from the nearest point (close enough over a mark's reach); this mark and its neighbours
+            for (int dk = -1; dk <= 1; dk++) {
+                float k = floor(tt + 0.5) + float(dk);
+                if (k < 0.0 || k > nN) continue;
+                bool major = mod(k, tk.y) < 0.5;
+                float len = major ? max(u_panelB.z + 6.0, 24.0) : 12.0;
+                vec2 P = bn + bt * (k - tt) * stp;
+                vec2 dir = normalize(vec2(-bt.y, bt.x) + vec2(u_tickLean, 0.0));
+                vec2 a0 = P + dir * 1.5, a1 = P + dir * len;
+                vec2 pa = q - a0, ba = a1 - a0;
+                float hseg = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
+                float dseg = length(pa - ba * hseg);
+                c = put(c, major ? WHITE * 0.85 : GREY, cov(dseg - (major ? 1.1 : 0.9)));
+            }
+        } else {
+            float k = floor(tt + 0.5);
+            float along = abs(tt - k) * stp;
+            bool major = mod(k, tk.y) < 0.5;
+            float len = major ? max(u_panelB.z + 4.0, 24.0) : 11.0;   // the long ones across the dark band to the numbers
+            if (k >= 0.0 && k <= tk.x * tk.y && sd > 0.0) {
+                float a = cov(along - (major ? 1.1 : 0.9)) * cov(sd - len) * smoothstep(2.0, 4.0, sd);
+                c = put(c, major ? WHITE * 0.85 : GREY, a);
+            }
         }
         // the rev scale from the redline on: a thin band just outside the line, orange turning red (calm, no dashes)
         if (right && f >= u_redFrom - 0.01 && f <= 1.0) {

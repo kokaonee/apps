@@ -2458,6 +2458,7 @@ class HudApp {
             c.uniform(ref, 'u_n', [path.length]);
             c.uniform(ref, 'u_scale', [w.scale[0], w.scale[1], isNum(w.scale[2]) ? w.scale[2] : 0, acc]);
             if (w.type === 'lcp') c.uniform(ref, 'u_knot', [isNum(w.scale[3]) ? w.scale[3] : 0]);
+            if (w.type === 'lcp') c.uniform(ref, 'u_tickLean', [isNum(w.tickLean) ? w.tickLean : 0]);
             const us = this.setting('units') === 'us';
             c.uniform(ref, 'u_ticks', us ? [10, 2, 8, 2] : [11, 3, 8, 2]);   // a mark every 10 mph / 10 km/h; every 500 rpm
             const [redFrom, orange] = this._redMarks(MVIEW_RPM);

@@ -188,16 +188,21 @@ def _outermost():
             if q[0] < best: best, bs = q[0], s0 + L * k / 400
         s0 += L
     return bs
-# two rates (the shader's u_knot): 0 on the bottom line at x 470, 120 km/h at the outermost point, 330 30 px before the end
+# two rates (the shader's u_knot): 0 on the bottom line at x 405 (photo), 120 km/h at the outermost point, 330 30 px before the end
 KNOT = 120 / 330
 _s1 = TOTAL - 30
-scale = [round(s_at_x(470, 636), 1), round(_s1, 1), round(_outermost(), 1), KNOT]
+scale = [round(s_at_x(405, 636), 1), round(_s1, 1), round(_outermost(), 1), KNOT]
 
 
 def scale_s(f):
     """Arc length of the scale's fraction f (0..1), at the shader's two rates."""
     s0, s1, sm, kn = scale
     return s0 + (sm - s0) * f / kn if f < kn else sm + (s1 - sm) * (f - kn) / (1 - kn)
+
+# the marks and numbers lean towards the middle instead of standing square off the line, as BMW's (photo, Dec 3 2026:
+# square only at 120 km/h, where the line is upright; above it they slant down-right, below it up-right): the direction
+# is the inward normal plus TICK_LEAN of +x (fits the photo's marks at 270, 240, 150, 90, 60 and 30 within a few degrees)
+TICK_LEAN = 0.35
 
 BAR = [22, 18, 202, 292]          # inner bracket gauges: offset inside the chevron edge, width, top y, bottom y
 BAR2 = [110, 18]                  # outer ones: offset, width (same top and bottom)
@@ -237,12 +242,12 @@ widgets = [{
     'bar': BAR, 'bar2': BAR2,
     'panel': PANEL,
     # the map window: the whole middle between the panels' chevron edges, faded at the edges (BMW's own map view)
+    'tickLean': TICK_LEAN,
     'hole': [500, HOLE_T, 920, HOLE_B - HOLE_T], 'holeWhen': 'mapUp', 'holeInset': 0, 'holeChevron': 45, 'panelRound': PANEL_ROUND,
 }]
 
 # the scale numbers along the line, at their marks, set inwards past the long mark (30 px) by their own half size in
 # the direction of the line's normal (wide numbers sit further in on the steep sides)
-NUM_TOWARD = (600, 420)
 
 
 def numbers(prefix, labels, toggle=None, right=False):
@@ -253,10 +258,9 @@ def numbers(prefix, labels, toggle=None, right=False):
         (x, y), (nx, ny) = at(scale_s(k / n))
         # set towards a point in the dial's middle (NUM_TOWARD) rather than straight in from the line: round the tight
         # outer corner the numbers then keep their spacing, as BMW's (its long marks point the same way)
-        dx, dy = NUM_TOWARD[0] - x, NUM_TOWARD[1] - y; dl = math.hypot(dx, dy)
-        nx, ny = 0.5 * nx + 0.5 * dx / dl, 0.5 * ny + 0.5 * dy / dl; nl = math.hypot(nx, ny); nx, ny = nx / nl, ny / nl
+        nx, ny = nx + TICK_LEAN, ny; nl = math.hypot(nx, ny); nx, ny = nx / nl, ny / nl   # along the slanted long mark
         hw = sum(m['glyphs'][c]['advance'] for c in t) / 2; hh = 12
-        off = 48 + hw * abs(nx) + hh * abs(ny)       # past the long mark (across the dark band, PANEL[3] + 4 px)
+        off = PANEL[3] + 14 + hw * abs(nx) + hh * abs(ny)       # past the long mark's end (PANEL[3] + 6 px)
         cx, cy = x + nx * off, y + ny * off
         if right: cx = W - cx
         w = dict(id='%s%d' % (prefix, k), type='text', z=5, x=int(round(cx - 55)), y=int(round(cy - 13)), w=110, h=27,

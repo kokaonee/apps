@@ -4,6 +4,7 @@ Newest first. Dates are when the build was pushed.
 
 ## Dec 3 2026
 
+- **Cluster Themes 0.19.45:** Live Cockpit's marks lean towards the middle as BMW's (square to the line only at 120 km/h, slanting down above it and up below it), the numbers along them; 0 a little further left, so 0 to 120 spread as on BMW's.
 - **Cluster Themes 0.19.44:** Live Cockpit's outline fitted to BMW's: the outer line was traced from a photo of BMW's view and the corners and radii fitted to it (tools/ref/fit_lc_outline.py; 3 px off on average, was 13). The numbers are set in towards the dial's middle, so they keep their spacing round the tighter outer corner.
 - **Cluster Themes 0.19.43:** Live Cockpit below 120 km/h (3000 rpm) as on BMW's: a gentle outward curve, steep under 120 and flatter towards 30, then a tight bend into the bottom line (was one straight slant).
 - **Cluster Themes 0.19.42:** Live Cockpit's scale outline after BMW's own: the top nearly level, one wide sweep down to the outermost point, a straight slant down to the bottom corner (no upright side, no bow). 120 km/h (3000 rpm) sits at the outermost point as on BMW's: the scale runs at two rates, wider below 120. Smaller scale numbers; the temperature bars a little lower, clear of the numbers.
