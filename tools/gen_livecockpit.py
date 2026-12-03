@@ -31,11 +31,11 @@ base = mv['widgets'][0]
 # outermost point at about 120 km/h, from there a straight slant down to a rounded corner and the bottom line (no
 # upright side any more). Corners traced from the photo and scaled to this layout (scale top y 64, bottom y 636, the
 # outermost point x 104). SHAPE's radii equal RADII here, so solve_corners leaves the corners where they are.
-# Below 120 (photo, Dec 3 2026): not straight but a gentle outward curve, steep under 120, flatter towards 30, then a
-# tight bend into the bottom line: a wide-radius corner in the slant's middle plus a small one at the bottom.
-SHAPE = [(842, 619, 0), (776, 619, 20), (752, 636, 20), (300, 636, 60), (164, 498, 300), (96, 346, 150), (250, 122, 360),
+# Dec 3 2026, second pass: fitted to the outer line traced from the user's photo of BMW's view (least squares over the
+# corners and radii, the photo scaled so its top end, outermost point and bottom line meet ours; rms 3 px).
+SHAPE = [(842, 619, 0), (776, 619, 20), (752, 636, 20), (265, 636, 108), (159, 509, 570), (76, 346, 98), (274, 115, 484),
          (742, 64, 0)]
-RADII = [0, 20, 20, 60, 300, 150, 360, 0]
+RADII = [0, 20, 20, 108, 570, 98, 484, 0]
 KEEP_Y = {1, 2, 3}       # the corners of the bottom lines stay at their height (level lines)
 
 # The two diagonal sides (30-120 and 150-210 km/h; the rev scale is the mirror) bow outwards a little (user, Nov 23
@@ -242,12 +242,19 @@ widgets = [{
 
 # the scale numbers along the line, at their marks, set inwards past the long mark (30 px) by their own half size in
 # the direction of the line's normal (wide numbers sit further in on the steep sides)
+NUM_TOWARD = (600, 420)
+
+
 def numbers(prefix, labels, toggle=None, right=False):
     out = []
     n = len(labels) - 1
     m = json.load(open(os.path.join(FONTS, 'l_scale.json'))); m = m.get('metrics', m)
     for k, t in enumerate(labels):
         (x, y), (nx, ny) = at(scale_s(k / n))
+        # set towards a point in the dial's middle (NUM_TOWARD) rather than straight in from the line: round the tight
+        # outer corner the numbers then keep their spacing, as BMW's (its long marks point the same way)
+        dx, dy = NUM_TOWARD[0] - x, NUM_TOWARD[1] - y; dl = math.hypot(dx, dy)
+        nx, ny = 0.5 * nx + 0.5 * dx / dl, 0.5 * ny + 0.5 * dy / dl; nl = math.hypot(nx, ny); nx, ny = nx / nl, ny / nl
         hw = sum(m['glyphs'][c]['advance'] for c in t) / 2; hh = 12
         off = 48 + hw * abs(nx) + hh * abs(ny)       # past the long mark (across the dark band, PANEL[3] + 4 px)
         cx, cy = x + nx * off, y + ny * off
