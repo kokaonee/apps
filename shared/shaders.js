@@ -2006,11 +2006,14 @@ void main() {
                 float dseg = length(pa - ba * hseg);
                 c = put(c, major ? WHITE * 0.9 : WHITE * 0.75, cov(dseg - mix(2.2, 0.8, hseg)));
                 if (major && u_skN > 1.5) {
+                    // the thin line: none at 0 (the needle's place) or where the traced mark is only its stub; tapering
+                    // and fading out towards the number, as BMW's
                     vec2 a1 = P + dir * len;
                     pa = q - st1; ba = a1 - st1;
                     hseg = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
                     dseg = length(pa - ba * hseg);
-                    c = put(c, WHITE * 0.8, cov(dseg - 0.9));
+                    float on = step(0.5, k) * step(sl + 4.0, len);
+                    c = put(c, WHITE * 0.8, cov(dseg - mix(1.2, 0.6, hseg)) * (1.0 - 0.75 * smoothstep(0.55, 1.0, hseg)) * on);
                 } else if (major) {
                     vec2 a1 = P + dir * len;
                     pa = q - st1; ba = a1 - st1;

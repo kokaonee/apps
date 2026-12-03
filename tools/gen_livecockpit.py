@@ -198,9 +198,12 @@ scale = [round(s_at_x(405, 636), 1), round(_s1, 1), round(_outermost(), 1), KNOT
 # tools/ref): for 0, 30 .. 330 km/h the mark's point on the line and its inner end (layout px, left half). The scale follows
 # them (the shader's u_sk / u_tv): values in between evenly, each mark's slant and length as BMW's (long on the sides, short
 # along the top, where the numbers sit close to the line); the rev scale and mph use the same table by fraction.
-OEM_MARKS = [((405, 640), (423, 600)), ((293, 620), (347, 587)), ((207, 543), (270, 522)), ((143, 457), (213, 438)),
-             ((100, 355), (167, 355)), ((147, 270), (220, 278)), ((230, 202), (293, 220)), ((320, 143), (353, 160)),
-             ((420, 107), (443, 130)), ((525, 90), (547, 109)), ((633, 82), (667, 97)), ((740, 70), (748, 100))]
+# re-measured (Dec 3 2026, 19:45) on a 4-5x grid of the warped photo: the centre of each mark's stub (where it hangs off
+# the line; the scale position) and where its thin line ends (just short of the number; at 0 the needle's direction,
+# BMW has only the stub there; at 330 only the stub)
+OEM_MARKS = [((402, 635), (465, 604)), ((288, 626), (350, 597)), ((200, 547), (268, 523)), ((144, 455), (208, 446)),
+             ((103, 357), (170, 357)), ((153, 269), (218, 280)), ((227, 201), (290, 216)), ((315, 145), (352, 164)),
+             ((420, 109), (456, 134)), ((525, 97), (553, 117)), ((633, 83), (650, 101)), ((740, 75), (740, 84))]
 # and where BMW's numbers sit (their centres, same photo): along the marks on the sides, beside them along the top
 OEM_LABELS = [(473, 580), (365, 582), (297, 519), (239, 435), (203, 355), (252, 278), (323, 221), (387, 173), (470, 149),
               (561, 131), (652, 125), (737, 117)]
