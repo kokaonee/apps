@@ -1996,11 +1996,27 @@ void main() {
                     dir = normalize(tv);
                     if (major) len = length(tv);
                 }
-                vec2 a0 = P + dir * 1.5, a1 = P + dir * len;
-                vec2 pa = q - a0, ba = a1 - a0;
+                // BMW's: every mark starts as a short stub square off the line, wide at the line and tapering (minor: only
+                // that); a numbered one carries on from the stub's tip as a thin line to its slanted inner end
+                vec2 nrm = vec2(-bt.y, bt.x);
+                float sl = major ? 7.0 : 6.0;
+                vec2 st0 = P + nrm * 0.5, st1 = P + nrm * sl;
+                vec2 pa = q - st0, ba = st1 - st0;
                 float hseg = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
                 float dseg = length(pa - ba * hseg);
-                c = put(c, major ? WHITE * 0.85 : GREY, cov(dseg - (major ? 1.1 : 0.9)));
+                c = put(c, major ? WHITE * 0.9 : WHITE * 0.75, cov(dseg - mix(2.2, 0.8, hseg)));
+                if (major && u_skN > 1.5) {
+                    vec2 a1 = P + dir * len;
+                    pa = q - st1; ba = a1 - st1;
+                    hseg = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
+                    dseg = length(pa - ba * hseg);
+                    c = put(c, WHITE * 0.8, cov(dseg - 0.9));
+                } else if (major) {
+                    vec2 a1 = P + dir * len;
+                    pa = q - st1; ba = a1 - st1;
+                    hseg = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
+                    c = put(c, WHITE * 0.85, cov(length(pa - ba * hseg) - 1.1));
+                }
             }
         } else {
             float k = floor(tt + 0.5);
@@ -2019,11 +2035,30 @@ void main() {
             float ends2 = smoothstep(u_redFrom - 0.01, u_redFrom + 0.005, f);
             c = put(c, zc, cov(abs(sd + 5.5) - 2.0) * ends2 * 0.95);
         }
-        // the needle: an orange-red bar from just outside the line inwards, with a soft glow
-        float across = abs(s - sv);
-        float reach = smoothstep(-12.0, -6.0, sd) * (1.0 - smoothstep(48.0, 56.0, sd));
-        c = put(c, NEEDLE * 0.6, exp(-across / 5.0) * reach * 0.35);
-        c = put(c, NEEDLE, cov(across - 2.6) * reach);
+        // the needle: an orange-red bar from just outside the line inwards, with a soft glow; with the traced table it
+        // leans like BMW's marks there (the slant at its value), from the line along that mark
+        if (u_skN > 1.5) {
+            float xv = clamp(v, 0.0, 1.0) * (u_skN - 1.0);
+            vec2 tvn = u_tv[0];
+            for (int i = 0; i < 11; i++) {
+                if (float(i) >= u_skN - 1.0) break;
+                if (xv >= float(i)) tvn = mix(u_tv[i], u_tv[i + 1], clamp(xv - float(i), 0.0, 1.0));
+            }
+            vec2 Pn = bn + bt * (sv - s);
+            vec2 nd = normalize(tvn);
+            vec2 n0 = Pn - nd * 9.0, n1 = Pn + nd * 52.0;
+            vec2 pa = q - n0, ba = n1 - n0;
+            float hseg = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
+            float dn = length(pa - ba * hseg);
+            float fade = 1.0 - smoothstep(0.85, 1.0, hseg);
+            c = put(c, NEEDLE * 0.6, exp(-dn / 5.0) * fade * 0.35);
+            c = put(c, NEEDLE, cov(dn - 2.6) * fade);
+        } else {
+            float across = abs(s - sv);
+            float reach = smoothstep(-12.0, -6.0, sd) * (1.0 - smoothstep(48.0, 56.0, sd));
+            c = put(c, NEEDLE * 0.6, exp(-across / 5.0) * reach * 0.35);
+            c = put(c, NEEDLE, cov(across - 2.6) * reach);
+        }
     }
 
     // the corner dial: fuel (left) or the hybrid battery (right), its value as a red mark

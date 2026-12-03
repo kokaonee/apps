@@ -4,6 +4,7 @@ Newest first. Dates are when the build was pushed.
 
 ## Dec 3 2026
 
+- **Cluster Themes 0.19.47:** Live Cockpit's marks drawn like BMW's: each starts as a short stub square off the line, wide at the line and tapering; the numbered ones carry on from its tip as a thin slanted line to the number. The needle leans like the marks at its value.
 - **Cluster Themes 0.19.46:** Live Cockpit's numbered marks and numbers traced from a photo of BMW's view laid over the layout: each mark sits where BMW's does, with its slant and length (long on the sides, short along the top), the values in between evenly; the numbers where BMW's are. The rev scale and mph follow the same table. Scale numbers 22 px.
 - **Cluster Themes 0.19.45:** Live Cockpit's marks lean towards the middle as BMW's (square to the line only at 120 km/h, slanting down above it and up below it), the numbers along them; 0 a little further left, so 0 to 120 spread as on BMW's.
 - **Cluster Themes 0.19.44:** Live Cockpit's outline fitted to BMW's: the outer line was traced from a photo of BMW's view and the corners and radii fitted to it (tools/ref/fit_lc_outline.py; 3 px off on average, was 13). The numbers are set in towards the dial's middle, so they keep their spacing round the tighter outer corner.
