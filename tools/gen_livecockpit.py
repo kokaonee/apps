@@ -297,11 +297,13 @@ def gauge(id, off, wd, value, label, unit, cells=3, flip=False):
 
 widgets += gauge('cool', BAR2[0], BAR2[1], '{{coolant}}', 'Coolant', '{{u:temp}}') + gauge('oil', BAR[0], BAR[1], '{{oil}}', 'Oil', '{{u:temp}}')
 widgets += gauge('gear', BAR[0], BAR[1], '{{gearT}}', 'EGS', '{{u:temp}}', flip=True) + gauge('cons', BAR2[0], BAR2[1], '{{cons}}', 'Mileage', None, cells=4, flip=True)
-# the drive's average consumption, dim under the consumption gauge's name ("Ø 6.8 l/100 km")
-lxc = W - bar_x(BAR[3], BAR2[0], BAR2[1])
-widgets += [T('cons_avg_sym', round(lxc - 44), BAR[3] + 34, 22, 32, 'Ø', 'k_lab', 'dim', align='left'),
-            A('cons_avg', round(lxc - 22), BAR[3] + 34, 4, '{{consAvg}}', 'k_lab', DIG, align='left', conn=2, prop=True, color='dim'),
-            T('cons_avg_u', round(lxc + 22), BAR[3] + 37, 110, 29, '{{u:cons}}', 's_unit', 'dim', 'left')]
+# the drive's average consumption, centred in height beside the consumption gauge (right of it; the user preferred it
+# there to under the gauge's name, Dec 3 2026)
+mid = (BAR[2] + BAR[3]) / 2
+ax = W - bar_x(BAR[3], BAR2[0], BAR2[1]) + BAR2[1] * ALONG / 2 + 20    # clear of the gauge's lower end, which leans out
+widgets += [T('cons_avg_sym', round(ax), round(mid) - 30, 24, 32, 'Ø', 'k_lab', align='left'),
+            A('cons_avg', round(ax) + 26, round(mid) - 30, 4, '{{consAvg}}', 'k_lab', DIG, align='left', conn=2, prop=True),
+            T('cons_avg_u', round(ax), round(mid) + 4, 150, 29, '{{u:cons}}', 's_unit', 'dim', 'left')]
 
 # the corner dials: fuel (as M view) and the hybrid battery in the oil dial's place
 for w in mv['widgets']:
