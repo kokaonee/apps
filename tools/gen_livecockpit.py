@@ -27,15 +27,18 @@ base = mv['widgets'][0]
 # The contour is 0.19.19's (SHAPE: corners with the radii it had), which the user liked; only the transitions are
 # softer (RADII). A wider fillet alone would cut each corner and pull the line towards the middle, so each corner point
 # moves outwards along its bisector until the wider arc's apex sits where 0.19.19's apex was (solve_corners).
-SHAPE = [(842, 619, 0), (776, 619, 16), (752, 636, 16), (340, 636, 130), (120, 455, 110), (110, 320, 120),
-         (250, 92, 180), (742, 64, 0)]
-RADII = [0, 20, 20, 210, 170, 180, 280, 0]
+# Dec 3 2026: the outline after photos of BMW's own view (user): the top nearly level, then one wide sweep down to the
+# outermost point at about 120 km/h, from there a straight slant down to a rounded corner and the bottom line (no
+# upright side any more). Corners traced from the photo and scaled to this layout (scale top y 64, bottom y 636, the
+# outermost point x 104). SHAPE's radii equal RADII here, so solve_corners leaves the corners where they are.
+SHAPE = [(842, 619, 0), (776, 619, 20), (752, 636, 20), (300, 636, 80), (96, 346, 150), (250, 122, 360), (742, 64, 0)]
+RADII = [0, 20, 20, 80, 150, 360, 0]
 KEEP_Y = {1, 2, 3}       # the corners of the bottom lines stay at their height (level lines)
 
 # The two diagonal sides (30-120 and 150-210 km/h; the rev scale is the mirror) bow outwards a little (user, Nov 23
 # 2026): a corner in each side's middle, BOW px out, with a wide fillet over the middle part of the side. The shader
 # takes 16 points: the two small corners of the step by the middle go sharp (radius 0) to make room.
-BOW = 7
+BOW = 0   # Dec 3 2026: off, BMW's slant is straight (bowed() then leaves the corners as they are)
 
 
 def _tangent(prev, b, nxt, r):
@@ -49,6 +52,7 @@ def _tangent(prev, b, nxt, r):
 def bowed(corners):
     """The solved corners with a gentle outward bow in the middle of the two diagonal sides (after (x, 636) and after
     the outer bend's upper corner); its fillet spans 70 % of the straight part the side's end fillets leave free."""
+    if BOW <= 0: return list(corners)
     c = [list(x) for x in corners]
     c[1][2] = c[2][2] = 0
     for a in (5, 3):
@@ -172,9 +176,27 @@ def s_at_x(x, y):
 
 
 # 0 on the bottom line at x 520 (30 then still on it, as BMW's; the marks miss the corners), the top mark (330 km/h, 200 mph, 8000 rpm) 30 px before the end (clear of the line's fade)
-scale = [round(s_at_x(520, 636), 1), round(TOTAL - 30, 1)]
+# Dec 3 2026 (BMW's own view): 120 km/h (60 mph) at the outermost point, so the numbers sit where BMW's do; 0 follows
+def _outermost():
+    best, bs, s0 = 1e9, 0, 0
+    for L, pt, _ in PIECES:
+        for k in range(401):
+            q = pt(k / 400)
+            if q[0] < best: best, bs = q[0], s0 + L * k / 400
+        s0 += L
+    return bs
+# two rates (the shader's u_knot): 0 on the bottom line at x 470, 120 km/h at the outermost point, 330 30 px before the end
+KNOT = 120 / 330
+_s1 = TOTAL - 30
+scale = [round(s_at_x(470, 636), 1), round(_s1, 1), round(_outermost(), 1), KNOT]
 
-BAR = [22, 18, 188, 290]          # inner bracket gauges: offset inside the chevron edge, width, top y, bottom y
+
+def scale_s(f):
+    """Arc length of the scale's fraction f (0..1), at the shader's two rates."""
+    s0, s1, sm, kn = scale
+    return s0 + (sm - s0) * f / kn if f < kn else sm + (s1 - sm) * (f - kn) / (1 - kn)
+
+BAR = [22, 18, 202, 292]          # inner bracket gauges: offset inside the chevron edge, width, top y, bottom y
 BAR2 = [110, 18]                  # outer ones: offset, width (same top and bottom)
 PANEL = [[790, 30], [530, 398], [650, 640], 34]
 # the map window's top and bottom: flush with the grey panels, which start PANEL[3] px inside the line (y 64 / 636)
@@ -222,12 +244,12 @@ def numbers(prefix, labels, toggle=None, right=False):
     n = len(labels) - 1
     m = json.load(open(os.path.join(FONTS, 'l_scale.json'))); m = m.get('metrics', m)
     for k, t in enumerate(labels):
-        (x, y), (nx, ny) = at(scale[0] + k * (scale[1] - scale[0]) / n)
+        (x, y), (nx, ny) = at(scale_s(k / n))
         hw = sum(m['glyphs'][c]['advance'] for c in t) / 2; hh = 12
         off = 48 + hw * abs(nx) + hh * abs(ny)       # past the long mark (across the dark band, PANEL[3] + 4 px)
         cx, cy = x + nx * off, y + ny * off
         if right: cx = W - cx
-        w = dict(id='%s%d' % (prefix, k), type='text', z=5, x=int(round(cx - 55)), y=int(round(cy - 14)), w=110, h=29,
+        w = dict(id='%s%d' % (prefix, k), type='text', z=5, x=int(round(cx - 55)), y=int(round(cy - 13)), w=110, h=27,
                  text=t, font='l_scale', color='fg', align='center')
         if toggle: w['toggle'] = toggle
         if right: w['conn'] = 1      # the rev numbers on the second connection: the first keeps under 8 layers with

@@ -79,7 +79,7 @@ CLUSTER_FONTS = [
     # Live Cockpit, OEM look (Dec 3 2026)
     # the scale numbers, speed and gear wide and heavy like BMW's own (user's photos of the G30's sport view, Dec 3):
     # Michroma with extra weight; the small print (values, units) stays Barlow
-    ('l_scale', 'Michroma-Regular.ttf', 27, DIGITS, 2),
+    ('l_scale', 'Michroma-Regular.ttf', 24, DIGITS, 2),
     ('l_speed', 'Michroma-Regular.ttf', 80, DIGITS + '-', 4),
     ('l_gear', 'Michroma-Regular.ttf', 74, DIGITS + 'PRNDSM-', 4),
     ('l_val', 'Barlow-Medium.ttf', 30, DIGITS + ':+-. °', 0, None, None, '°'),

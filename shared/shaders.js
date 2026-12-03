@@ -1803,7 +1803,8 @@ uniform vec2 u_path[16];   // the left scale's line, layer px: the points where 
 uniform vec4 u_arc[16];    // piece i (point i to i + 1): arc centre x, y, radius, sweep (radians); radius 0 = straight
 uniform float u_cum[16];   // arc length at each point
 uniform float u_n;         // points used
-uniform vec4 u_scale;      // arc length at 0 and at the top mark, -, the line's whole length
+uniform vec4 u_scale;      // arc length at 0 and at the top mark, at the knot (u_knot), the line's whole length
+uniform float u_knot;      // 0..1: the scale runs at two rates, 0..u_knot of it up to u_scale.z, the rest beyond (0 = one rate)
 uniform vec4 u_ticks;      // speed: numbered marks, steps per number; rpm: the same
 uniform float u_speed;     // 0..1
 uniform float u_rpm;       // 0..1
@@ -1905,8 +1906,11 @@ void main() {
     }
     float total = u_scale.w, s0 = u_scale.x, s1 = u_scale.y;
     float v = right ? u_rpm : u_speed;
-    float sv = mix(s0, s1, v);
-    float f = (s - s0) / (s1 - s0);
+    // two rates (u_knot): BMW's numbers below 120 km/h spread wider along the lower slant than those above it
+    float kn = u_knot, sm = u_scale.z;
+    bool pw = kn > 0.0 && kn < 1.0;
+    float sv = pw ? (v < kn ? mix(s0, sm, v / kn) : mix(sm, s1, (v - kn) / (1.0 - kn))) : mix(s0, s1, v);
+    float f = pw ? (s < sm ? kn * (s - s0) / (sm - s0) : kn + (1.0 - kn) * (s - sm) / (s1 - sm)) : (s - s0) / (s1 - s0);
 
     // the dark panel inside the scale, and how far a point is inside its chevron edge (inner)
     vec2 t = u_panel.xy, m = u_panel.zw, b = u_panelB.xy;
@@ -1950,8 +1954,9 @@ void main() {
         c = put(c, WHITE * 0.5, exp(-abs(sd) / 2.5) * ends * 0.18);
         // the marks inside it: a long one at each number and a short one between two
         vec2 tk = right ? u_ticks.zw : u_ticks.xy;
-        float stp = (s1 - s0) / (tk.x * tk.y);
-        float tt = (s - s0) / stp, k = floor(tt + 0.5);
+        float nN = tk.x * tk.y;
+        float stp = pw ? (s < sm ? (sm - s0) / (kn * nN) : (s1 - sm) / ((1.0 - kn) * nN)) : (s1 - s0) / nN;
+        float tt = f * nN, k = floor(tt + 0.5);
         float along = abs(tt - k) * stp;
         bool major = mod(k, tk.y) < 0.5;
         float len = major ? max(u_panelB.z + 4.0, 24.0) : 11.0;   // the long ones across the dark band to the numbers
