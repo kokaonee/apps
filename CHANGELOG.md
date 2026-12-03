@@ -4,6 +4,7 @@ Newest first. Dates are when the build was pushed.
 
 ## Dec 3 2026
 
+- **Cluster Themes 0.19.49:** Live Cockpit's scale as BMW's rim: a bright line with a lighter band inside it, the marks hanging off the band as short blocks, the numbered ones as a V (stub and line parting at the band). 30 km/h runs straight out of the corner (the numbered marks' points are now worked out exactly round the corners); the rim ends square at 330 with a wide notch instead of fading out.
 - **Cluster Themes 0.19.48:** Live Cockpit's numbered marks re-measured on a magnified grid of the photo: shorter and flatter where they were too long and steep (up to 240 km/h, and the slant from 270 on); the thin lines taper and fade towards the number; none at 0 (the needle's place) and 330 (only its stub), as BMW's. The needle at 0 lies flatter, as BMW's.
 - **Cluster Themes 0.19.47:** Live Cockpit's marks drawn like BMW's: each starts as a short stub square off the line, wide at the line and tapering; the numbered ones carry on from its tip as a thin slanted line to the number. The needle leans like the marks at its value.
 - **Cluster Themes 0.19.46:** Live Cockpit's numbered marks and numbers traced from a photo of BMW's view laid over the layout: each mark sits where BMW's does, with its slant and length (long on the sides, short along the top), the values in between evenly; the numbers where BMW's are. The rev scale and mph follow the same table. Scale numbers 22 px.

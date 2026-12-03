@@ -201,9 +201,9 @@ scale = [round(s_at_x(405, 636), 1), round(_s1, 1), round(_outermost(), 1), KNOT
 # re-measured (Dec 3 2026, 19:45) on a 4-5x grid of the warped photo: the centre of each mark's stub (where it hangs off
 # the line; the scale position) and where its thin line ends (just short of the number; at 0 the needle's direction,
 # BMW has only the stub there; at 330 only the stub)
-OEM_MARKS = [((402, 635), (465, 604)), ((288, 626), (350, 597)), ((200, 547), (268, 523)), ((144, 455), (208, 446)),
+OEM_MARKS = [((402, 635), (465, 604)), ((281, 623), (350, 596)), ((200, 547), (268, 523)), ((144, 455), (208, 446)),
              ((103, 357), (170, 357)), ((153, 269), (218, 280)), ((227, 201), (290, 216)), ((315, 145), (352, 164)),
-             ((420, 109), (456, 134)), ((525, 97), (553, 117)), ((633, 83), (650, 101)), ((740, 75), (740, 84))]
+             ((420, 109), (456, 134)), ((525, 97), (553, 117)), ((633, 83), (660, 108)), ((740, 75), (740, 84))]
 # and where BMW's numbers sit (their centres, same photo): along the marks on the sides, beside them along the top
 OEM_LABELS = [(473, 580), (365, 582), (297, 519), (239, 435), (203, 355), (252, 278), (323, 221), (387, 173), (470, 149),
               (561, 131), (652, 125), (737, 117)]

@@ -1851,6 +1851,27 @@ float edgeX(float y, vec2 t, vec2 m, vec2 b, float k) {
     float hk = max(k - abs(e1 - e2), 0.0) / max(k, 0.001);
     return max(e1, e2) + hk * hk * k * 0.25;
 }
+// the point and direction of the line at arc length s (exactly, also round the corners)
+void lcpAt(float s, out vec2 pt, out vec2 tg) {
+    pt = u_path[0]; tg = vec2(1.0, 0.0);
+    for (int i = 0; i < 15; i++) {
+        if (float(i) >= u_n - 1.0) break;
+        vec2 a = u_path[i], b = u_path[i + 1];
+        vec4 ar = u_arc[i];
+        float L = u_cum[i + 1] - u_cum[i];
+        float h = clamp((s - u_cum[i]) / max(L, 0.001), 0.0, 1.0);
+        if (s < u_cum[i] && i > 0) break;
+        if (ar.z > 0.5) {
+            vec2 ca = a - ar.xy;
+            float ang = atan(ca.y, ca.x) + ar.w * h;
+            vec2 u = vec2(cos(ang), sin(ang));
+            pt = ar.xy + u * ar.z; tg = vec2(-u.y, u.x) * sign(ar.w);
+        } else {
+            vec2 ba = b - a;
+            pt = a + ba * h; tg = ba / max(length(ba), 0.001);
+        }
+    }
+}
 vec3 put(vec3 c, vec3 col, float a) { return mix(c, col, clamp(a, 0.0, 1.0)); }
 
 // a bar gauge along the upper chevron edge, x0..x1 px inside it (BMW's slanted bars): a faint track, filled white from
@@ -1968,9 +1989,14 @@ void main() {
             c = put(c, RED * 0.4, glow * 0.22);
         }
         // the line: white, fading out at both ends
-        float ends = smoothstep(0.0, 40.0, s) * smoothstep(0.0, 30.0, total - s);
-        c = put(c, WHITE, cov(abs(sd) - 1.3) * ends);
-        c = put(c, WHITE * 0.5, exp(-abs(sd) / 2.5) * ends * 0.18);
+        // BMW's rim: a bright line with a dimmer band inside it (the marks hang off the band); fading out at the open
+        // end below, a clean square end at the top (330 / 8) as BMW's
+        float ends = smoothstep(0.0, 40.0, s);
+        float capd = max(s - total, 0.0) + step(total - 0.01, s) * max(dot(q - bn, bt), 0.0);   // past the top end
+        float cap = cov(capd - 0.5);
+        c = put(c, WHITE, cov(abs(sd) - 1.6) * ends * cap);
+        c = put(c, WHITE * 0.5, exp(-abs(sd) / 2.5) * ends * cap * 0.18);
+        c = put(c, WHITE * 0.72, cov(abs(sd - 5.0) - 3.0) * ends * cap);
         // the marks inside it: a long one at each number and a short one between two
         vec2 tk = right ? u_ticks.zw : u_ticks.xy;
         float nN = tk.x * tk.y;
@@ -1984,7 +2010,15 @@ void main() {
                 if (k < 0.0 || k > nN) continue;
                 bool major = mod(k, tk.y) < 0.5;
                 float len = major ? max(u_panelB.z + 6.0, 24.0) : 12.0;
-                vec2 P = bn + bt * (k - tt) * stp;
+                vec2 P = bn + bt * (k - tt) * stp, tgk = bt;
+                if (major && u_skN > 1.5) {   // the numbered marks reach far: their point exactly (stepping is off round a corner)
+                    float xk = k / nN * (u_skN - 1.0), sk = u_sk[0];
+                    for (int i = 0; i < 11; i++) {
+                        if (float(i) >= u_skN - 1.0) break;
+                        if (xk >= float(i)) sk = mix(u_sk[i], u_sk[i + 1], clamp(xk - float(i), 0.0, 1.0));
+                    }
+                    lcpAt(sk, P, tgk);
+                }
                 vec2 dir = normalize(vec2(-bt.y, bt.x) + vec2(u_tickLean, 0.0));
                 if (u_skN > 1.5) {   // the traced marks: their slant and length, in between interpolated
                     float xk = k / nN * (u_skN - 1.0);
@@ -1998,22 +2032,24 @@ void main() {
                 }
                 // BMW's: every mark starts as a short stub square off the line, wide at the line and tapering (minor: only
                 // that); a numbered one carries on from the stub's tip as a thin line to its slanted inner end
-                vec2 nrm = vec2(-bt.y, bt.x);
-                float sl = major ? 7.0 : 6.0;
-                vec2 st0 = P + nrm * 0.5, st1 = P + nrm * sl;
+                vec2 nrm = vec2(-tgk.y, tgk.x);
+                bool last = k > nN - 0.5;                        // 330 / 8: the rim's end turns down as a wide notch
+                float sl = last ? 16.0 : major ? 13.0 : 13.0;   // off the band's inner edge (8 px in)
+                vec2 st0 = P + nrm * 6.0, st1 = P + nrm * sl;
                 vec2 pa = q - st0, ba = st1 - st0;
                 float hseg = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
                 float dseg = length(pa - ba * hseg);
-                c = put(c, major ? WHITE * 0.9 : WHITE * 0.75, cov(dseg - mix(2.2, 0.8, hseg)));
+                c = put(c, major ? WHITE * 0.9 : WHITE * 0.75, cov(dseg - (last ? mix(3.4, 1.3, hseg) : major ? mix(3.4, 1.0, hseg) : mix(2.1, 1.5, hseg))));
                 if (major && u_skN > 1.5) {
                     // the thin line: none at 0 (the needle's place) or where the traced mark is only its stub; tapering
                     // and fading out towards the number, as BMW's
-                    vec2 a1 = P + dir * len;
-                    pa = q - st1; ba = a1 - st1;
+                    // from the band's inner edge, so the stub and the line part there as BMW's V
+                    vec2 l0 = P + nrm * 8.0, a1 = P + dir * len;
+                    pa = q - l0; ba = a1 - l0;
                     hseg = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
                     dseg = length(pa - ba * hseg);
                     float on = step(0.5, k) * step(sl + 4.0, len);
-                    c = put(c, WHITE * 0.8, cov(dseg - mix(1.2, 0.6, hseg)) * (1.0 - 0.75 * smoothstep(0.55, 1.0, hseg)) * on);
+                    c = put(c, WHITE * 0.85, cov(dseg - mix(1.8, 0.9, hseg)) * (1.0 - 0.4 * smoothstep(0.65, 1.0, hseg)) * on);
                 } else if (major) {
                     vec2 a1 = P + dir * len;
                     pa = q - st1; ba = a1 - st1;
@@ -2047,7 +2083,8 @@ void main() {
                 if (float(i) >= u_skN - 1.0) break;
                 if (xv >= float(i)) tvn = mix(u_tv[i], u_tv[i + 1], clamp(xv - float(i), 0.0, 1.0));
             }
-            vec2 Pn = bn + bt * (sv - s);
+            vec2 Pn, tgn;
+            lcpAt(sv, Pn, tgn);
             vec2 nd = normalize(tvn);
             vec2 n0 = Pn - nd * 9.0, n1 = Pn + nd * 52.0;
             vec2 pa = q - n0, ba = n1 - n0;
