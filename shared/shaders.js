@@ -1826,6 +1826,7 @@ uniform float u_holeR;
 uniform vec4 u_panel;      // the dark panel's inner edge: its top point x, y and its point at the middle x, y
 uniform vec4 u_panelB;     // its bottom point x, y; z: how far inside the line the panel starts (0 = no panel)
 uniform float u_oval;      // > 0: the map window is an oval inside u_hole, feathered over this many px
+uniform float u_panelRound; // the chevron's tip rounded over this many px of x (a smooth max of its two edges; 0 = sharp)
 uniform float u_holeChev;  // > 0: the map window is all of u_hole between the two panels' chevron edges (BMW's map
                            // view), fading out over this many px at the edges and the rect's top and bottom
 
@@ -1836,6 +1837,15 @@ const vec3 RED = vec3(0.95, 0.1, 0.12);
 const vec3 NEEDLE = vec3(1.0, 0.36, 0.08);
 
 float cov(float d) { return clamp(0.5 - d, 0.0, 1.0); }
+
+// the panel's chevron edge at height y: the larger of its two straight edges (top point t to the middle point m, m to the
+// bottom point b), the tip rounded by a smooth max over k px (BMW's panel edge curves round the middle)
+float edgeX(float y, vec2 t, vec2 m, vec2 b, float k) {
+    float e1 = t.x + (m.x - t.x) * (y - t.y) / (m.y - t.y);
+    float e2 = m.x + (b.x - m.x) * (y - m.y) / (b.y - m.y);
+    float hk = max(k - abs(e1 - e2), 0.0) / max(k, 0.001);
+    return max(e1, e2) + hk * hk * k * 0.25;
+}
 vec3 put(vec3 c, vec3 col, float a) { return mix(c, col, clamp(a, 0.0, 1.0)); }
 
 // a bar gauge along the upper chevron edge, x0..x1 px inside it (BMW's slanted bars): a faint track, filled white from
@@ -1900,13 +1910,15 @@ void main() {
 
     // the dark panel inside the scale, and how far a point is inside its chevron edge (inner)
     vec2 t = u_panel.xy, m = u_panel.zw, b = u_panelB.xy;
-    float ex, slope;
-    if (q.y < m.y) { float h = (q.y - t.y) / (m.y - t.y); ex = mix(t.x, m.x, h); slope = (m.x - t.x) / (m.y - t.y); }
-    else { float h = (q.y - m.y) / (b.y - m.y); ex = mix(m.x, b.x, h); slope = (b.x - m.x) / (b.y - m.y); }
+    float ex = edgeX(q.y, t, m, b, u_panelRound);
+    float slope = (edgeX(q.y + 1.0, t, m, b, u_panelRound) - edgeX(q.y - 1.0, t, m, b, u_panelRound)) * 0.5;
     float inner = (ex - q.x) / sqrt(1.0 + slope * slope);
     if (u_panelB.z > 0.0 && sd > 0.0) {
         float pm = clamp(inner + 0.5, 0.0, 1.0) * smoothstep(u_panelB.z, u_panelB.z + 3.0, sd) * step(t.y, q.y);
-        c = put(c, PANEL * (1.0 + 0.45 * exp(-(sd - u_panelB.z) / 110.0)), pm);
+        // a fine dot raster over the panel (BMW's screen texture), barely there
+        vec2 dc = abs(mod(p, 5.0) - 2.5);
+        float dots = cov(max(dc.x, dc.y) - 1.0);
+        c = put(c, PANEL * (1.0 + 0.45 * exp(-(sd - u_panelB.z) / 110.0)) * (1.0 + 0.22 * dots), pm);
     }
 
     // the bracket gauges along the upper chevron edge
@@ -1924,10 +1936,13 @@ void main() {
             float lit = toward * inward * smoothstep(s0 - 6.0, s0 + 10.0, s);
             c = put(c, vec3(0.7, 0.16, 0.06), lit * 0.32);
         }
-        // a soft glow round the needle, fading along and inwards (no dots: calmer, as the OEM view)
-        if (sd > 0.0 && sd < 80.0) {
-            float glow = exp(-abs(s - sv) / 45.0) * (1.0 - smoothstep(8.0, 80.0, sd));
-            c = put(c, NEEDLE * 0.55, glow * 0.28);
+        // BMW's red glow by the needle (also at 0, parked): a raster of small red squares fading along and inwards
+        if (sd > 0.0 && sd < 130.0 && s > s0 - 90.0) {
+            vec2 gc = abs(mod(p, 7.0) - 3.5);
+            float sq = cov(max(gc.x, gc.y) - 2.3);
+            float glow = exp(-abs(s - sv) / 48.0) * (1.0 - smoothstep(12.0, 100.0, sd)) * smoothstep(s0 - 90.0, s0 - 30.0, s);
+            c = put(c, RED, sq * glow * 0.7);
+            c = put(c, RED * 0.4, glow * 0.22);
         }
         // the line: white, fading out at both ends
         float ends = smoothstep(0.0, 40.0, s) * smoothstep(0.0, 30.0, total - s);
@@ -1939,10 +1954,10 @@ void main() {
         float tt = (s - s0) / stp, k = floor(tt + 0.5);
         float along = abs(tt - k) * stp;
         bool major = mod(k, tk.y) < 0.5;
-        float len = major ? 22.0 : 11.0;
+        float len = major ? max(u_panelB.z + 4.0, 24.0) : 11.0;   // the long ones across the dark band to the numbers
         if (k >= 0.0 && k <= tk.x * tk.y && sd > 0.0) {
-            float a = cov(along - (major ? 1.4 : 0.9)) * cov(sd - len) * smoothstep(2.0, 4.0, sd);
-            c = put(c, major ? WHITE : GREY, a);
+            float a = cov(along - (major ? 1.1 : 0.9)) * cov(sd - len) * smoothstep(2.0, 4.0, sd);
+            c = put(c, major ? WHITE * 0.85 : GREY, a);
         }
         // the rev scale from the redline on: a thin band just outside the line, orange turning red (calm, no dashes)
         if (right && f >= u_redFrom - 0.01 && f <= 1.0) {

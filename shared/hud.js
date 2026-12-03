@@ -2473,6 +2473,7 @@ class HudApp {
                 c.uniform(ref, 'u_heat', w.heat === false ? [0, 0, 0, 0] : [1, 1, 1, 0]);
                 c.uniform(ref, 'u_heatAt', [hq(LCP_COLD), hq(LCP_WARM)]);
                 c.uniform(ref, 'u_holeChev', [isNum(w.holeChevron) ? w.holeChevron : 0]);
+                c.uniform(ref, 'u_panelRound', [isNum(w.panelRound) ? w.panelRound : 0]);
             }
             c.uniform(ref, 'u_dial', [w.dial[0] - w.x, w.dial[1] - w.y, w.dial[2], 0]);
             c.uniform(ref, 'u_dialAng', w.dialAng);

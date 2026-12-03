@@ -181,9 +181,17 @@ PANEL = [[790, 30], [530, 398], [650, 640], 34]
 HOLE_T, HOLE_B = 64 + PANEL[3], 636 - PANEL[3]
 
 
+# the chevron's tip rounded over PANEL_ROUND px of x (the shader's edgeX: a smooth max of the two straight edges), as the
+# panel edge of BMW's own view curves round the middle (photos, Dec 3 2026)
+PANEL_ROUND = 140
+
+
 def chevron_x(y):
-    (tx, ty), (mx, my) = PANEL[0], PANEL[1]
-    return tx + (mx - tx) * (y - ty) / (my - ty)
+    (tx, ty), (mx, my), (bx, by) = PANEL[0], PANEL[1], PANEL[2]
+    e1 = tx + (mx - tx) * (y - ty) / (my - ty)
+    e2 = mx + (bx - mx) * (y - my) / (by - my)
+    hk = max(PANEL_ROUND - abs(e1 - e2), 0) / PANEL_ROUND
+    return max(e1, e2) + hk * hk * PANEL_ROUND * 0.25
 
 
 def mirror(w):
@@ -199,12 +207,12 @@ widgets = [{
     'path': new_path, 'arcs': new_arcs, 'scale': scale,
     'dial': base['dial'], 'dialAng': base['dialAng'],
     # the lines under the speed and under the gear at one height (M Performance view: both figures stand on them)
-    'line': [252, 700, 410, START_X],        # under the speed; no bottom line beyond the scale's own
-    'lineR': [252, 690, 410],                # under the gear (left frame, mirrored)
+    'line': [296, 700, 410, START_X],        # under the speed; no bottom line beyond the scale's own
+    'lineR': [296, 690, 410],                # under the gear (left frame, mirrored)
     'bar': BAR, 'bar2': BAR2,
     'panel': PANEL,
     # the map window: the whole middle between the panels' chevron edges, faded at the edges (BMW's own map view)
-    'hole': [500, HOLE_T, 920, HOLE_B - HOLE_T], 'holeWhen': 'mapUp', 'holeInset': 0, 'holeChevron': 45,
+    'hole': [500, HOLE_T, 920, HOLE_B - HOLE_T], 'holeWhen': 'mapUp', 'holeInset': 0, 'holeChevron': 45, 'panelRound': PANEL_ROUND,
 }]
 
 # the scale numbers along the line, at their marks, set inwards past the long mark (30 px) by their own half size in
@@ -216,10 +224,10 @@ def numbers(prefix, labels, toggle=None, right=False):
     for k, t in enumerate(labels):
         (x, y), (nx, ny) = at(scale[0] + k * (scale[1] - scale[0]) / n)
         hw = sum(m['glyphs'][c]['advance'] for c in t) / 2; hh = 12
-        off = 32 + hw * abs(nx) + hh * abs(ny)       # 10 px clear of the long mark (22 px)
+        off = 48 + hw * abs(nx) + hh * abs(ny)       # past the long mark (across the dark band, PANEL[3] + 4 px)
         cx, cy = x + nx * off, y + ny * off
         if right: cx = W - cx
-        w = dict(id='%s%d' % (prefix, k), type='text', z=5, x=int(round(cx - 55)), y=int(round(cy - 13)), w=110, h=26,
+        w = dict(id='%s%d' % (prefix, k), type='text', z=5, x=int(round(cx - 55)), y=int(round(cy - 14)), w=110, h=29,
                  text=t, font='l_scale', color='fg', align='center')
         if toggle: w['toggle'] = toggle
         if right: w['conn'] = 1      # the rev numbers on the second connection: the first keeps under 8 layers with
@@ -274,11 +282,13 @@ widgets += [
 # the bracket gauges, left to right: coolant, oil | gearbox (EGS), consumption; the value centred over the top, the name
 # under the bottom (the right ones mirrored). The offsets are across the chevron edge, so along x they grow by the slope.
 (tx, ty), (mx, my) = PANEL[0], PANEL[1]
-ALONG = math.hypot(1, (mx - tx) / (my - ty))
+def along(y):
+    """x per px across the chevron edge at height y (its slope there: the tip is rounded)."""
+    return math.hypot(1, (chevron_x(y + 1) - chevron_x(y - 1)) / 2)
 
 
 def bar_x(y, off, wd):
-    return chevron_x(y) - (off + wd / 2) * ALONG
+    return chevron_x(y) - (off + wd / 2) * along(y)
 
 
 def gauge(id, off, wd, value, label, unit, cells=3, flip=False):
@@ -300,7 +310,7 @@ widgets += gauge('gear', BAR[0], BAR[1], '{{gearT}}', 'EGS', '{{u:temp}}', flip=
 # the drive's average consumption, centred in height beside the consumption gauge (right of it; the user preferred it
 # there to under the gauge's name, Dec 3 2026)
 mid = (BAR[2] + BAR[3]) / 2
-ax = W - bar_x(BAR[3], BAR2[0], BAR2[1]) + BAR2[1] * ALONG / 2 + 20    # clear of the gauge's lower end, which leans out
+ax = W - bar_x(BAR[3], BAR2[0], BAR2[1]) + BAR2[1] * along(BAR[3]) / 2 + 20    # clear of the gauge's lower end, which leans out
 widgets += [T('cons_avg_sym', round(ax), round(mid) - 30, 24, 32, 'Ø', 'k_lab', align='left'),
             A('cons_avg', round(ax) + 26, round(mid) - 30, 4, '{{consAvg}}', 'k_lab', DIG, align='left', conn=2, prop=True),
             T('cons_avg_u', round(ax), round(mid) + 4, 150, 29, '{{u:cons}}', 's_unit', 'dim', 'left')]
@@ -308,11 +318,10 @@ widgets += [T('cons_avg_sym', round(ax), round(mid) - 30, 24, 32, 'Ø', 'k_lab',
 # the corner dials: fuel (as M view) and the hybrid battery in the oil dial's place
 for w in mv['widgets']:
     if w['id'] in ('fuel0', 'fuel1', 'fuel2', 'fuel_icon'):
-        widgets.append(dict(w, font='l_gl') if w.get('font') == 's_gl' else w)
+        widgets.append(w)
 oil = {w['id']: w for w in mv['widgets']}
 for i, t in enumerate(('100', '50', '0')):
     w = dict(oil['oil%d' % i]); w['id'] = 'soc%d' % i; w['text'] = t
-    if w.get('font') == 's_gl': w['font'] = 'l_gl'
     widgets.append(w)
 widgets.append(dict(oil['oil_icon'], id='soc_icon', icon='battery', x=1872, y=604, w=36, h=30))
 widgets += [A('soc_val', 1882, 408, 3, '{{hvSoc}}', 'k_lab', DIG, conn=2, prop=True), T('soc_unit', 1886, 408, 24, 32, '%', 'k_lab', align='left')]

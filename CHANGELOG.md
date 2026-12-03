@@ -4,6 +4,7 @@ Newest first. Dates are when the build was pushed.
 
 ## Dec 3 2026
 
+- **Cluster Themes 0.19.41:** Live Cockpit after photos of BMW's own view: heavy, wide scale numbers, speed and gear again (Michroma with extra weight); long marks across the dark band up to the numbers; BMW's raster of small red squares round the needle; the panels' edge towards the map curves round its middle instead of meeting in a sharp point (the map window and the bars follow it); a faint dot raster on the panels; the line over the speed starts clear of the 120.
 - **Cluster Themes 0.19.40:** Live Cockpit's temperature bars go from blue (up to 40 °C) through orange to bright red at 100 °C (was white, red from 80); over a warning limit (your oil / coolant warning, gearbox 120 °C) the bar blinks red.
 - **Cluster Themes 0.19.39:** Live Cockpit's temperature bars (coolant, oil, gearbox) change colour with the temperature: blue up to 40 °C, a soft change through white, bright red from 80 °C. The consumption bar stays white.
 - **Cluster Themes 0.19.38:** Live Cockpit's average consumption is back beside the consumption gauge (centred in height), still set proportionally.
