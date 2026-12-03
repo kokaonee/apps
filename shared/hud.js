@@ -358,6 +358,8 @@ const MVIEW_RPM = 8000;            // the M view theme's rev scale: 0..8
 const MVIEW_SPEED = { us: 200, metric: 330 };
 // the Live Cockpit theme's bracket gauges: coolant, oil and gearbox 0..150 C (user, Nov 26); the gearbox counts as hot from GEAR_HOT C
 const LCP_TEMP = [0, 150], GEAR_HOT = 120, LCP_CONS = 30;
+// Live Cockpit's temperature bars: blue up to LCP_COLD, white between, bright red from LCP_WARM (deg C; user, Dec 3 2026)
+const LCP_COLD = 40, LCP_WARM = 80;
 // fuel consumption now (config.dme.fuelRate: litres an hour from the engine unit over read-only UDS / OBD, the first
 // candidate that answers): asked every FUEL_RATE_MS while shown; l/100 km = l/h / speed. The average is BMW's own trip
 // computer (KombiIF statusBordcomputerAverage); without it, this drive's from the fuel flow and the speed
@@ -2465,6 +2467,10 @@ class HudApp {
                 c.uniform(ref, 'u_tray', tr ? [tr[0] - w.x, tr[1] - w.x, tr[2] - w.y, tr[3]] : [0, 0, 0, 0]);
                 c.uniform(ref, 'u_bar', br ? [br[0], br[1], br[2] - w.y, br[3] - w.y] : [0, 0, 0, 0]);
                 c.uniform(ref, 'u_bar2', w.bar2 ? [w.bar2[0], w.bar2[1]] : [0, 0]);
+                // the temperature bars (oil, gearbox, coolant; not the consumption) blue below LCP_COLD, red from LCP_WARM
+                const hq = (t) => (t - LCP_TEMP[0]) / (LCP_TEMP[1] - LCP_TEMP[0]);
+                c.uniform(ref, 'u_heat', w.heat === false ? [0, 0, 0, 0] : [1, 1, 1, 0]);
+                c.uniform(ref, 'u_heatAt', [hq(LCP_COLD), hq(LCP_WARM)]);
                 c.uniform(ref, 'u_holeChev', [isNum(w.holeChevron) ? w.holeChevron : 0]);
             }
             c.uniform(ref, 'u_dial', [w.dial[0] - w.x, w.dial[1] - w.y, w.dial[2], 0]);

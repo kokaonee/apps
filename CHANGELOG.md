@@ -4,6 +4,7 @@ Newest first. Dates are when the build was pushed.
 
 ## Dec 3 2026
 
+- **Cluster Themes 0.19.39:** Live Cockpit's temperature bars (coolant, oil, gearbox) change colour with the temperature: blue up to 40 °C, a soft change through white, bright red from 80 °C. The consumption bar stays white.
 - **Cluster Themes 0.19.38:** Live Cockpit's average consumption is back beside the consumption gauge (centred in height), still set proportionally.
 - **Cluster Themes 0.19.37:** Live Cockpit looks more like BMW's own: one type family (Barlow) for the scale numbers, speed, gear and readouts instead of wide squared numbers mixed with narrow labels; finer line and marks, smaller numbers with more room; a soft glow by the needle instead of red dots and a fainter trail; the redline as a thin orange-to-red band instead of dashes; the temperature and consumption gauges as plain bars on a faint track (no rails, no orange tip); the average consumption under the consumption gauge's name. Readouts with a "." or ":" are set proportionally (atext "prop"), so "7.4" no longer spreads over three cells.
 

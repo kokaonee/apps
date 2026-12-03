@@ -1819,6 +1819,8 @@ uniform vec4 u_bar;        // the bracket gauges (mirrored frame): offset from t
 uniform vec4 u_barV;       // left value 0..1, right value 0..1 (< 0: unknown), left hot, right hot (1 = over the limit)
 uniform vec2 u_bar2;       // the outer bracket gauges: offset from the chevron edge, width (0 = none); top / bottom as u_bar
 uniform vec4 u_barV2;      // as u_barV for the outer ones
+uniform vec4 u_heat;       // 1: that bar is a temperature, coloured blue (cold) .. white .. red (warm): inner left, inner right, outer left, outer right
+uniform vec2 u_heatAt;     // the bar value (0..1) where it starts to warm up from blue and where it is fully red
 uniform vec4 u_hole;       // the map window x, y, w, h (w 0 = none)
 uniform float u_holeR;
 uniform vec4 u_panel;      // the dark panel's inner edge: its top point x, y and its point at the middle x, y
@@ -1838,14 +1840,19 @@ vec3 put(vec3 c, vec3 col, float a) { return mix(c, col, clamp(a, 0.0, 1.0)); }
 
 // a bar gauge along the upper chevron edge, x0..x1 px inside it (BMW's slanted bars): a faint track, filled white from
 // the bottom up to the value (red over the limit)
-vec3 bracket(vec3 c, float inner, float y, float x0, float x1, float top, float bot, float bv, float hot) {
+vec3 bracket(vec3 c, float inner, float y, float x0, float x1, float top, float bot, float bv, float hot, float heat) {
     float across = cov(x0 - inner) * cov(inner - x1);
     float inY = clamp(y - top + 0.5, 0.0, 1.0) * clamp(bot - y + 0.5, 0.0, 1.0);
     c = put(c, WHITE, across * inY * 0.14);
     if (bv >= 0.0) {
         float yv = mix(bot, top, clamp(bv, 0.0, 1.0));
         float body = across * clamp(y - yv + 0.5, 0.0, 1.0) * inY;
-        c = put(c, hot > 0.5 ? RED : WHITE, body * 0.92);
+        vec3 fill = WHITE;
+        if (heat > 0.5) {   // blue while cold, through white, to bright red once warm (a soft change in between)
+            float k = smoothstep(u_heatAt.x, u_heatAt.y, bv);
+            fill = k < 0.5 ? mix(vec3(0.16, 0.46, 1.0), WHITE, k * 2.0) : mix(WHITE, vec3(1.0, 0.07, 0.05), k * 2.0 - 1.0);
+        }
+        c = put(c, hot > 0.5 ? RED : fill, body * 0.92);
     }
     return c;
 }
@@ -1903,9 +1910,9 @@ void main() {
 
     // the bracket gauges along the upper chevron edge
     if (u_bar.y > 0.0 && q.y >= u_bar.z - 2.0 && q.y <= u_bar.w + 2.0) {
-        c = bracket(c, inner, q.y, u_bar.x, u_bar.x + u_bar.y, u_bar.z, u_bar.w, right ? u_barV.y : u_barV.x, right ? u_barV.w : u_barV.z);
+        c = bracket(c, inner, q.y, u_bar.x, u_bar.x + u_bar.y, u_bar.z, u_bar.w, right ? u_barV.y : u_barV.x, right ? u_barV.w : u_barV.z, right ? u_heat.y : u_heat.x);
         if (u_bar2.y > 0.0)
-            c = bracket(c, inner, q.y, u_bar2.x, u_bar2.x + u_bar2.y, u_bar.z, u_bar.w, right ? u_barV2.y : u_barV2.x, right ? u_barV2.w : u_barV2.z);
+            c = bracket(c, inner, q.y, u_bar2.x, u_bar2.x + u_bar2.y, u_bar.z, u_bar.w, right ? u_barV2.y : u_barV2.x, right ? u_barV2.w : u_barV2.z, right ? u_heat.w : u_heat.z);
     }
 
     if (best < 160.0) {
