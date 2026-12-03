@@ -922,6 +922,12 @@ uniform vec4 u_text[8];
 uniform float u_cells;
 uniform vec2 u_grid;
 uniform vec4 u_color;
+// proportional (u_prop 1): each glyph takes its own advance u_adv (cell widths, by atlas code; its cell's middle part,
+// the glyph is centred in it), laid out from the left, centre or right (u_align 0, 0.5, 1); a "." no longer spreads
+// "7.4" over three full cells. 0: equal cells (the default).
+uniform float u_prop;
+uniform float u_align;
+uniform vec4 u_adv[16];
 
 float code(float cell) {
     float slot = floor(cell / 4.0), lane = cell - slot * 4.0;
@@ -930,11 +936,30 @@ float code(float cell) {
     return lane < 0.5 ? v.x : lane < 1.5 ? v.y : lane < 2.5 ? v.z : v.w;
 }
 
+float adv(float c) {
+    if (c < 0.0) return 0.0;
+    float slot = floor(c / 4.0), lane = c - slot * 4.0;
+    vec4 v = u_adv[0];
+    for (int i = 1; i < 16; i++) if (float(i) == slot) v = u_adv[i];
+    return lane < 0.5 ? v.x : lane < 1.5 ? v.y : lane < 2.5 ? v.z : v.w;
+}
+
 void main() {
     float x = v_uv.x * u_cells;
-    float c = code(floor(x));
+    float c = -1.0, fx = 0.0;
+    if (u_prop > 0.5) {
+        float tot = 0.0;
+        for (int i = 0; i < 32; i++) { if (float(i) >= u_cells) break; tot += adv(code(float(i))); }
+        float pos = u_align * (u_cells - tot);
+        for (int i = 0; i < 32; i++) {
+            if (float(i) >= u_cells) break;
+            float ci = code(float(i)), a = adv(ci);
+            if (a > 0.0 && x >= pos && x < pos + a) { c = ci; fx = 0.5 + (x - pos - 0.5 * a); }
+            pos += a;
+        }
+    } else { c = code(floor(x)); fx = fract(x); }
     float col = mod(c, u_grid.x), row = floor(c / u_grid.x);
-    vec2 uv = vec2((col + fract(x)) / u_grid.x, (row + v_uv.y) / u_grid.y);
+    vec2 uv = vec2((col + fx) / u_grid.x, (row + v_uv.y) / u_grid.y);
     float ink = c < 0.0 ? 0.0 : texture2D(u_font, uv).r;
     gl_FragColor = vec4(u_color.rgb, u_color.a * ink);
 }
@@ -1761,7 +1786,7 @@ const LCP = `// The Live Cockpit theme (layout livecockpit.json) in one cluster-
 // Live Cockpit Professional's standard view: black everywhere (opaque), the speed scale on the left and the rev scale on
 // the right (its mirror): a white outer line with rounded corners (u_path, the left one, from its bottom end to its top
 // end), marks inside it, the dark panels with a chevron edge towards the middle, an orange-red needle reaching inwards
-// with BMW's red dotted glow and a warm trail from 0 to the value, a red band inside the rev line from the redline; the
+// with a soft glow and a faint warm trail from 0 to the value, a red band inside the rev line from the redline; the
 // fuel dial in the lower left corner and the hybrid battery dial in the lower right one (its mirror); two bracket gauges
 // in each panel along the chevron edge (inner u_bar: oil left, gearbox right; outer u_bar2: coolant left, fuel
 // consumption right); the line over the speed (left) and under the gear (right,
@@ -1811,19 +1836,16 @@ const vec3 NEEDLE = vec3(1.0, 0.36, 0.08);
 float cov(float d) { return clamp(0.5 - d, 0.0, 1.0); }
 vec3 put(vec3 c, vec3 col, float a) { return mix(c, col, clamp(a, 0.0, 1.0)); }
 
-// a bracket gauge along the upper chevron edge, x0..x1 px inside it: two thin rails and a cap, lit from the bottom up
+// a bar gauge along the upper chevron edge, x0..x1 px inside it (BMW's slanted bars): a faint track, filled white from
+// the bottom up to the value (red over the limit)
 vec3 bracket(vec3 c, float inner, float y, float x0, float x1, float top, float bot, float bv, float hot) {
-    float yv = mix(bot, top, clamp(bv, 0.0, 1.0));
-    float inY = step(top, y) * step(y, bot);
-    float rails = (cov(abs(inner - x0) - 1.0) + cov(abs(inner - x1) - 1.0)) * inY;
-    float cap = cov(abs(y - bot) - 1.0) * step(x0, inner) * step(inner, x1);
-    c = put(c, GREY, rails * 0.9 + cap);
+    float across = cov(x0 - inner) * cov(inner - x1);
+    float inY = clamp(y - top + 0.5, 0.0, 1.0) * clamp(bot - y + 0.5, 0.0, 1.0);
+    c = put(c, WHITE, across * inY * 0.14);
     if (bv >= 0.0) {
-        float body = step(x0 + 4.0, inner) * step(inner, x1 - 4.0) * smoothstep(yv - 1.0, yv + 1.0, y) * inY;
-        float fade = 0.35 + 0.65 * (y - top) / max(bot - top, 1.0);
-        c = put(c, hot > 0.5 ? RED : WHITE, body * fade * 0.85);
-        float tip = cov(abs(y - yv) - 2.0) * step(x0 - 3.0, inner) * step(inner, x1 + 3.0);
-        c = put(c, hot > 0.5 ? RED : NEEDLE, tip);
+        float yv = mix(bot, top, clamp(bv, 0.0, 1.0));
+        float body = across * clamp(y - yv + 0.5, 0.0, 1.0) * inY;
+        c = put(c, hot > 0.5 ? RED : WHITE, body * 0.92);
     }
     return c;
 }
@@ -1888,47 +1910,43 @@ void main() {
 
     if (best < 160.0) {
         // the warm trail from 0 up to the value, brightest by the needle and by the line
-        if (s >= s0 - 6.0 && s <= sv && sd > 0.0 && sd < 110.0) {
-            float toward = 0.12 + 0.88 * exp(-(sv - s) / 260.0);
-            float inward = pow(1.0 - sd / 110.0, 1.4);
+        if (s >= s0 - 6.0 && s <= sv && sd > 0.0 && sd < 70.0) {
+            float toward = 0.1 + 0.9 * exp(-(sv - s) / 220.0);
+            float inward = pow(1.0 - sd / 70.0, 1.8);
             float lit = toward * inward * smoothstep(s0 - 6.0, s0 + 10.0, s);
-            c = put(c, vec3(0.75, 0.14, 0.06), lit * 0.55);
+            c = put(c, vec3(0.7, 0.16, 0.06), lit * 0.32);
         }
-        // BMW's red glow by the needle, at any value (also at 0, parked): red dots fading along and inwards
-        if (sd > 0.0 && sd < 130.0 && s > s0 - 90.0) {
-            vec2 cell = mod(p, 6.0) - 3.0;
-            float spot = cov(length(cell) - 1.5);
-            float glow = exp(-abs(s - sv) / 70.0) * (1.0 - smoothstep(20.0, 130.0, sd)) * smoothstep(s0 - 90.0, s0 - 30.0, s);
-            c = put(c, RED, spot * glow * 0.85);
-            c = put(c, RED * 0.35, glow * 0.4);
+        // a soft glow round the needle, fading along and inwards (no dots: calmer, as the OEM view)
+        if (sd > 0.0 && sd < 80.0) {
+            float glow = exp(-abs(s - sv) / 45.0) * (1.0 - smoothstep(8.0, 80.0, sd));
+            c = put(c, NEEDLE * 0.55, glow * 0.28);
         }
         // the line: white, fading out at both ends
         float ends = smoothstep(0.0, 40.0, s) * smoothstep(0.0, 30.0, total - s);
-        c = put(c, WHITE, cov(abs(sd) - 1.7) * ends);
-        c = put(c, WHITE * 0.5, exp(-abs(sd) / 3.0) * ends * 0.35);
+        c = put(c, WHITE, cov(abs(sd) - 1.3) * ends);
+        c = put(c, WHITE * 0.5, exp(-abs(sd) / 2.5) * ends * 0.18);
         // the marks inside it: a long one at each number and a short one between two
         vec2 tk = right ? u_ticks.zw : u_ticks.xy;
         float stp = (s1 - s0) / (tk.x * tk.y);
         float tt = (s - s0) / stp, k = floor(tt + 0.5);
         float along = abs(tt - k) * stp;
         bool major = mod(k, tk.y) < 0.5;
-        float len = major ? 30.0 : 14.0;
+        float len = major ? 22.0 : 11.0;
         if (k >= 0.0 && k <= tk.x * tk.y && sd > 0.0) {
-            float a = cov(along - (major ? 1.7 : 1.1)) * cov(sd - len) * smoothstep(2.0, 4.0, sd);
+            float a = cov(along - (major ? 1.4 : 0.9)) * cov(sd - len) * smoothstep(2.0, 4.0, sd);
             c = put(c, major ? WHITE : GREY, a);
         }
-        // the rev scale from the redline on: dashes just outside the line, yellow, orange, then red towards the end
-        // (BMW's M Performance view)
-        if (right && f >= u_redFrom && f <= 1.0) {
-            float zt = (f - u_redFrom) / max(1.0 - u_redFrom, 0.001);
-            vec3 zc = zt > 0.66 ? RED : zt > 0.33 ? vec3(1.0, 0.45, 0.08) : vec3(1.0, 0.78, 0.1);
-            float dash = step(3.0, mod(s - mix(s0, s1, u_redFrom), 26.0));
-            c = put(c, zc, cov(abs(sd + 7.0) - 3.0) * dash);
+        // the rev scale from the redline on: a thin band just outside the line, orange turning red (calm, no dashes)
+        if (right && f >= u_redFrom - 0.01 && f <= 1.0) {
+            float zt = clamp((f - u_redFrom) / max(1.0 - u_redFrom, 0.001), 0.0, 1.0);
+            vec3 zc = mix(vec3(1.0, 0.42, 0.08), RED, smoothstep(0.3, 0.7, zt));
+            float ends2 = smoothstep(u_redFrom - 0.01, u_redFrom + 0.005, f);
+            c = put(c, zc, cov(abs(sd + 5.5) - 2.0) * ends2 * 0.95);
         }
         // the needle: an orange-red bar from just outside the line inwards, with a soft glow
         float across = abs(s - sv);
         float reach = smoothstep(-12.0, -6.0, sd) * (1.0 - smoothstep(48.0, 56.0, sd));
-        c = put(c, NEEDLE * 0.6, exp(-across / 6.0) * reach * 0.5);
+        c = put(c, NEEDLE * 0.6, exp(-across / 5.0) * reach * 0.35);
         c = put(c, NEEDLE, cov(across - 2.6) * reach);
     }
 

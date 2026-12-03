@@ -2,6 +2,10 @@
 
 Newest first. Dates are when the build was pushed.
 
+## Dec 3 2026
+
+- **Cluster Themes 0.19.37:** Live Cockpit looks more like BMW's own: one type family (Barlow) for the scale numbers, speed, gear and readouts instead of wide squared numbers mixed with narrow labels; finer line and marks, smaller numbers with more room; a soft glow by the needle instead of red dots and a fainter trail; the redline as a thin orange-to-red band instead of dashes; the temperature and consumption gauges as plain bars on a faint track (no rails, no orange tip); the average consumption under the consumption gauge's name. Readouts with a "." or ":" are set proportionally (atext "prop"), so "7.4" no longer spreads over three cells.
+
 ## Dec 2 2026
 
 - **Cluster Themes 0.19.36:** merged bimmer-lab/apps up to Cluster Themes 0.19.11 (Power setting hp / kW, Maps on cluster naming, upstream's own Waze map hosting, which replaces this fork's). Live Cockpit's map window uses it.

@@ -76,6 +76,12 @@ CLUSTER_FONTS = [
     ('s_gl', 'Michroma-Regular.ttf', 21, DIGITS + '/', 1),
     # Live Cockpit: the bracket gauges' labels and values, German umlauts included (ÖL, GETRIEBE)
     ('k_lab', 'Barlow-Medium.ttf', 24, UPPER + LOWER + DIGITS + 'ÄÖÜäöüØ°%/.:+- ', 0, None, None, 'Ø'),   # Ø: the average consumption (tucked, the cell keeps its height)
+    # Live Cockpit, OEM look (Dec 3 2026): one family (Barlow, a DIN-like grotesque) for the scale, speed, gear and values
+    ('l_scale', 'BarlowSemiCondensed-Medium.ttf', 30, DIGITS),
+    ('l_speed', 'BarlowSemiCondensed-Medium.ttf', 104, DIGITS + '-'),
+    ('l_gear', 'BarlowSemiCondensed-SemiBold.ttf', 100, DIGITS + 'PRNDSM-'),
+    ('l_val', 'Barlow-Medium.ttf', 30, DIGITS + ':+-. °', 0, None, None, '°'),
+    ('l_gl', 'Barlow-Medium.ttf', 22, DIGITS + '/'),
     # Vector: the music panel's song title and artist (any printable ASCII: a song's text is folded to it, hud.js
     # mediaText), the ring gauges' numbers and labels, the track time
     ('v_title', 'BarlowSemiCondensed-SemiBold.ttf', 38, ''.join(chr(i) for i in range(32, 127))),

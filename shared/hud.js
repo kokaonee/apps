@@ -2390,6 +2390,20 @@ class HudApp {
             c.uniform(ref, 'u_grid', [a.cols, a.rows]);
             c.uniform(ref, 'u_color', rgba(color(t, w.color || 'fg')));
             c.uniform(ref, 'u_text', this._atlasCodes(x, ''), { type: 'vec4' });
+            if (w.prop) {      // proportional: each glyph its own advance (a "." narrow), see the atext shader
+                // digits keep one width (tabular, the value doesn't jiggle) but only their ink + 2 px, the rest their ink + 3 px
+                const g = textRaster.loadFont(w.font).metrics.glyphs, adv = [];
+                const ink = (ch) => (g[ch] && g[ch].w ? g[ch].w - 4 : 0);
+                const dig = Math.max.apply(null, '0123456789'.split('').map(ink));
+                for (let i = 0; i < 64; i++) {
+                    const ch = a.chars[i];
+                    const px = ch === undefined ? 0 : ch === ' ' ? (g[ch] ? g[ch].advance : 6) : ch >= '0' && ch <= '9' ? dig + 2 : ink(ch) + 3;
+                    adv.push(Math.min(1, px / a.cellW));
+                }
+                c.uniform(ref, 'u_prop', [1]);
+                c.uniform(ref, 'u_align', [w.align === 'right' ? 1 : w.align === 'center' ? 0.5 : 0]);
+                c.uniform(ref, 'u_adv', adv, { type: 'vec4' });
+            }
             if (w.w !== x.cells * a.cellW || w.h !== a.cellH) {
                 this.log.info('widget "' + w.id + '": ' + x.cells + ' cells of ' + (w.w / x.cells).toFixed(1) + 'x' + w.h +
                     ' px; the glyphs keep their shape at w ' + x.cells * a.cellW + ', h ' + a.cellH);

@@ -212,15 +212,15 @@ widgets = [{
 def numbers(prefix, labels, toggle=None, right=False):
     out = []
     n = len(labels) - 1
-    m = json.load(open(os.path.join(FONTS, 's_scale.json'))); m = m.get('metrics', m)
+    m = json.load(open(os.path.join(FONTS, 'l_scale.json'))); m = m.get('metrics', m)
     for k, t in enumerate(labels):
         (x, y), (nx, ny) = at(scale[0] + k * (scale[1] - scale[0]) / n)
         hw = sum(m['glyphs'][c]['advance'] for c in t) / 2; hh = 12
-        off = 36 + hw * abs(nx) + hh * abs(ny)
+        off = 32 + hw * abs(nx) + hh * abs(ny)       # 10 px clear of the long mark (22 px)
         cx, cy = x + nx * off, y + ny * off
         if right: cx = W - cx
-        w = dict(id='%s%d' % (prefix, k), type='text', z=5, x=int(round(cx - 55)), y=int(round(cy - 13.5)), w=110, h=27,
-                 text=t, font='s_scale', color='fg', align='center')
+        w = dict(id='%s%d' % (prefix, k), type='text', z=5, x=int(round(cx - 55)), y=int(round(cy - 13)), w=110, h=26,
+                 text=t, font='l_scale', color='fg', align='center')
         if toggle: w['toggle'] = toggle
         if right: w['conn'] = 1      # the rev numbers on the second connection: the first keeps under 8 layers with
         out.append(w)                # small sheets (else the planner packs big sheets, past the 16 MiB pixel memory)
@@ -241,13 +241,13 @@ def cell(font, chars):
     return int(math.ceil(max(m['glyphs'][c]['advance'] for c in chars + ' ' if c in m['glyphs']))) + 2, m['cellHeight']
 
 
-def A(id, right, y, cells, text, font, chars, align='right', z=5, **k):
+def A(id, right, y, cells, text, font, chars, align='right', z=5, color='fg', **k):
     """GPU atlas text (atext), "cells" wide, its right edge at "right" (left edge for align left)."""
     cw, ch = cell(font, chars)
     w = cells * cw
     x = right - w if align == 'right' else right
     return dict(id=id, type='atext', z=z, x=int(round(x)), y=y, w=w, h=ch, cells=cells, text=text, font=font,
-                chars=chars, color='fg', align=align, rate=100, **k)
+                chars=chars, color=color, align=align, rate=100, **k)
 
 
 DIG = '0123456789-.'
@@ -257,10 +257,10 @@ widgets += [
     # speed and gear (checked on every 50 ms tick: rate 1) drawn by the GPU from a glyph atlas (atext): a new value is one uniform message like the needles,
     # no pixel upload, so they keep up with the needles (CPU text lagged on the car). Cells: the font's widest advance
     # + 2 (s_speed 82 x 68, s_gear 87 x 65 with just their characters), right edge / centre where the text widgets had them
-    dict(id='speed', type='atext', z=5, x=626 - 3 * 82, y=338, w=3 * 82, h=68, cells=3, text='{{speed}}', font='s_speed', chars='0123456789-', color='fg', align='right', rate=1),
+    dict(A('speed', 626, 404 - cell('l_speed', '0123456789-')[1], 3, '{{speed}}', 'l_speed', '0123456789-'), rate=1),
     T('speed_unit', 634, 374, 100, 29, '{{u:speedLc}}', 's_unit', 'dim'),   # beside the figure's foot
     # the gear over the right line, the drive mode under it
-    dict(id='gear', type='atext', z=5, x=1350 - 44, y=332, w=87, h=65, cells=1, text='{{gearnum}}', font='s_gear', chars='PRND0123456789-', color='fg', align='center', rate=1, hotWhen='now'),
+    dict(A('gear', 1350 - cell('l_gear', 'PRND0123456789-')[0] / 2, 402 - cell('l_gear', 'PRND0123456789-')[1], 1, '{{gearnum}}', 'l_gear', 'PRND0123456789-', align='left'), align='center', rate=1, hotWhen='now'),
     T('mode', 1230, 424, 300, 29, '{{mode}}', 's_label', 'dim', 'center'),
     # under the speed line: cruise control / limiter and its set speed ("CC 120", "LIM 120"); under the drive mode:
     # AUTO H (green while it holds the car). Empty while off.
@@ -289,7 +289,7 @@ def gauge(id, off, wd, value, label, unit, cells=3, flip=False):
     cw = cell('k_lab', DIG)[0]
     split = vx + (4 if unit else cells * cw / 2)
     # (conn 2: the panel readouts get a connection of their own, cluster-render draws 8 layers per connection)
-    out = [A(id + '_val', split, BAR[2] - 34, cells, value, 'k_lab', DIG, conn=2),
+    out = [A(id + '_val', split, BAR[2] - 34, cells, value, 'k_lab', DIG, conn=2, prop=True),
            T(id + '_lab', round(lx - 60), BAR[3] + 4, 120, 32, label, 'k_lab', 'dim', 'center')]
     if unit: out.append(T(id + '_unit', round(split + 4), BAR[2] - 34, 40, 32, unit, 'k_lab', 'fg', 'left'))
     return out
@@ -297,23 +297,23 @@ def gauge(id, off, wd, value, label, unit, cells=3, flip=False):
 
 widgets += gauge('cool', BAR2[0], BAR2[1], '{{coolant}}', 'Coolant', '{{u:temp}}') + gauge('oil', BAR[0], BAR[1], '{{oil}}', 'Oil', '{{u:temp}}')
 widgets += gauge('gear', BAR[0], BAR[1], '{{gearT}}', 'EGS', '{{u:temp}}', flip=True) + gauge('cons', BAR2[0], BAR2[1], '{{cons}}', 'Mileage', None, cells=4, flip=True)
-# the drive's average consumption, centred in height beside the consumption gauge (right of it)
-mid = (BAR[2] + BAR[3]) / 2
-ax = W - bar_x(BAR[3], BAR2[0], BAR2[1]) + BAR2[1] * ALONG / 2 + 20    # clear of the gauge's lower end, which leans out
-widgets += [T('cons_avg_sym', round(ax), round(mid) - 30, 24, 32, 'Ø', 'k_lab', align='left'),
-            A('cons_avg', round(ax) + 26, round(mid) - 30, 4, '{{consAvg}}', 'k_lab', DIG, align='left', conn=2),
-            T('cons_avg_u', round(ax), round(mid) + 4, 150, 29, '{{u:cons}}', 's_unit', 'dim', 'left')]
+# the drive's average consumption, dim under the consumption gauge's name ("Ø 6.8 l/100 km")
+lxc = W - bar_x(BAR[3], BAR2[0], BAR2[1])
+widgets += [T('cons_avg_sym', round(lxc - 44), BAR[3] + 34, 22, 32, 'Ø', 'k_lab', 'dim', align='left'),
+            A('cons_avg', round(lxc - 22), BAR[3] + 34, 4, '{{consAvg}}', 'k_lab', DIG, align='left', conn=2, prop=True, color='dim'),
+            T('cons_avg_u', round(lxc + 22), BAR[3] + 37, 110, 29, '{{u:cons}}', 's_unit', 'dim', 'left')]
 
 # the corner dials: fuel (as M view) and the hybrid battery in the oil dial's place
 for w in mv['widgets']:
     if w['id'] in ('fuel0', 'fuel1', 'fuel2', 'fuel_icon'):
-        widgets.append(w)
+        widgets.append(dict(w, font='l_gl') if w.get('font') == 's_gl' else w)
 oil = {w['id']: w for w in mv['widgets']}
 for i, t in enumerate(('100', '50', '0')):
     w = dict(oil['oil%d' % i]); w['id'] = 'soc%d' % i; w['text'] = t
+    if w.get('font') == 's_gl': w['font'] = 'l_gl'
     widgets.append(w)
 widgets.append(dict(oil['oil_icon'], id='soc_icon', icon='battery', x=1872, y=604, w=36, h=30))
-widgets += [A('soc_val', 1882, 408, 3, '{{hvSoc}}', 'k_lab', DIG, conn=2), T('soc_unit', 1886, 408, 24, 32, '%', 'k_lab', align='left')]
+widgets += [A('soc_val', 1882, 408, 3, '{{hvSoc}}', 'k_lab', DIG, conn=2, prop=True), T('soc_unit', 1886, 408, 24, 32, '%', 'k_lab', align='left')]
 
 # the bottom strip: range and clock on the left, outside temperature on the right; BMW's gear letter left uncovered
 S = lambda id, x, y, w, h, text, font, color, align, row: dict(T(id, x, y, w, h, text, font, color, align), z=3, stripRow=row)
@@ -322,10 +322,10 @@ for w in mv['widgets']:
         widgets.append(w)
 # the clock, range and outside temperature by the GPU too (their units stay text)
 widgets += [
-    A('strip_out', 1756, 678, 4, '{{ambient}}', 's_val', '+-0123456789.', z=3, stripRow='r'),
-    A('strip_range', 266, 678, 4, '{{range}}', 's_val', DIG, z=3, stripRow='l'),
+    A('strip_out', 1756, 680, 4, '{{ambient}}', 'l_val', '+-0123456789.', z=3, stripRow='r', prop=True),
+    A('strip_range', 266, 680, 4, '{{range}}', 'l_val', DIG, z=3, stripRow='l', prop=True),
     S('strip_range_u', 272, 676, 36, 29, '{{u:distLc}}', 's_unit', 'dim', 'left', 'l'),
-    A('strip_time', 504, 678, 5, '{{time}}', 's_val', '0123456789:-', z=3, stripRow='l'),
+    A('strip_time', 504, 680, 5, '{{time}}', 'l_val', '0123456789:-', z=3, stripRow='l', prop=True),
     S('strip_ampm', 510, 676, 35, 29, '{{ampmLc}}', 's_unit', 'dim', 'left', 'l'),
 ]
 
