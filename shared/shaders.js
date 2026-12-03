@@ -1816,10 +1816,10 @@ uniform vec4 u_line;       // the line over the speed: from x, to x, y; the bott
 uniform vec4 u_lineR;      // the line under the gear (mirrored frame): from x, to x, y
 uniform vec4 u_tray;       // the check-control tray: left x, right x, top y, corner radius (layer px, not mirrored)
 uniform vec4 u_bar;        // the bracket gauges (mirrored frame): offset from the chevron edge, width, top y, bottom y
-uniform vec4 u_barV;       // left value 0..1, right value 0..1 (< 0: unknown), left hot, right hot (1 = over the limit)
+uniform vec4 u_barV;       // left value 0..1, right value 0..1 (< 0: unknown), left hot, right hot (over the limit: 1 lit, 2 dark, blinking)
 uniform vec2 u_bar2;       // the outer bracket gauges: offset from the chevron edge, width (0 = none); top / bottom as u_bar
 uniform vec4 u_barV2;      // as u_barV for the outer ones
-uniform vec4 u_heat;       // 1: that bar is a temperature, coloured blue (cold) .. white .. red (warm): inner left, inner right, outer left, outer right
+uniform vec4 u_heat;       // 1: that bar is a temperature, coloured blue (cold) .. orange .. red (hot): inner left, inner right, outer left, outer right
 uniform vec2 u_heatAt;     // the bar value (0..1) where it starts to warm up from blue and where it is fully red
 uniform vec4 u_hole;       // the map window x, y, w, h (w 0 = none)
 uniform float u_holeR;
@@ -1848,11 +1848,12 @@ vec3 bracket(vec3 c, float inner, float y, float x0, float x1, float top, float 
         float yv = mix(bot, top, clamp(bv, 0.0, 1.0));
         float body = across * clamp(y - yv + 0.5, 0.0, 1.0) * inY;
         vec3 fill = WHITE;
-        if (heat > 0.5) {   // blue while cold, through white, to bright red once warm (a soft change in between)
+        if (heat > 0.5) {   // blue while cold, through orange, to bright red once hot (a soft change in between)
             float k = smoothstep(u_heatAt.x, u_heatAt.y, bv);
-            fill = k < 0.5 ? mix(vec3(0.16, 0.46, 1.0), WHITE, k * 2.0) : mix(WHITE, vec3(1.0, 0.07, 0.05), k * 2.0 - 1.0);
+            fill = k < 0.5 ? mix(vec3(0.16, 0.46, 1.0), vec3(1.0, 0.5, 0.06), k * 2.0) : mix(vec3(1.0, 0.5, 0.06), vec3(1.0, 0.07, 0.05), k * 2.0 - 1.0);
         }
-        c = put(c, hot > 0.5 ? RED : fill, body * 0.92);
+        // over the warning limit: red, blinking (hot 1 lit, 2 dark; hud.js alternates them)
+        c = put(c, hot > 0.5 ? RED : fill, body * (hot > 1.5 ? 0.2 : 0.92));
     }
     return c;
 }

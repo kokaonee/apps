@@ -358,8 +358,9 @@ const MVIEW_RPM = 8000;            // the M view theme's rev scale: 0..8
 const MVIEW_SPEED = { us: 200, metric: 330 };
 // the Live Cockpit theme's bracket gauges: coolant, oil and gearbox 0..150 C (user, Nov 26); the gearbox counts as hot from GEAR_HOT C
 const LCP_TEMP = [0, 150], GEAR_HOT = 120, LCP_CONS = 30;
-// Live Cockpit's temperature bars: blue up to LCP_COLD, white between, bright red from LCP_WARM (deg C; user, Dec 3 2026)
-const LCP_COLD = 40, LCP_WARM = 80;
+// Live Cockpit's temperature bars: blue up to LCP_COLD, orange between, bright red from LCP_WARM (deg C; user, Dec 3 2026);
+// over a warning limit the bar blinks red every LCP_BLINK_MS
+const LCP_COLD = 40, LCP_WARM = 100, LCP_BLINK_MS = 400;
 // fuel consumption now (config.dme.fuelRate: litres an hour from the engine unit over read-only UDS / OBD, the first
 // candidate that answers): asked every FUEL_RATE_MS while shown; l/100 km = l/h / speed. The average is BMW's own trip
 // computer (KombiIF statusBordcomputerAverage); without it, this drive's from the fuel flow and the speed
@@ -2467,7 +2468,7 @@ class HudApp {
                 c.uniform(ref, 'u_tray', tr ? [tr[0] - w.x, tr[1] - w.x, tr[2] - w.y, tr[3]] : [0, 0, 0, 0]);
                 c.uniform(ref, 'u_bar', br ? [br[0], br[1], br[2] - w.y, br[3] - w.y] : [0, 0, 0, 0]);
                 c.uniform(ref, 'u_bar2', w.bar2 ? [w.bar2[0], w.bar2[1]] : [0, 0]);
-                // the temperature bars (oil, gearbox, coolant; not the consumption) blue below LCP_COLD, red from LCP_WARM
+                // the temperature bars (oil, gearbox, coolant; not the consumption) blue below LCP_COLD, orange, red from LCP_WARM
                 const hq = (t) => (t - LCP_TEMP[0]) / (LCP_TEMP[1] - LCP_TEMP[0]);
                 c.uniform(ref, 'u_heat', w.heat === false ? [0, 0, 0, 0] : [1, 1, 1, 0]);
                 c.uniform(ref, 'u_heatAt', [hq(LCP_COLD), hq(LCP_WARM)]);
@@ -3184,10 +3185,11 @@ class HudApp {
             const q = (v) => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000;
             const tq = (v) => (isNum(v) ? q((v - LCP_TEMP[0]) / (LCP_TEMP[1] - LCP_TEMP[0])) : -1);
             const lim = Number(this.setting('warnOil')) || 0;
+            const blink = Math.floor(Date.now() / LCP_BLINK_MS) % 2 ? 2 : 1;   // over a limit: lit, dark, lit ...
             const vals = [q(isNum(sp) ? (us ? sp * 0.621371 : sp) / MVIEW_SPEED[us ? 'us' : 'metric'] : 0),
                 q(isNum(rpm) ? rpm / MVIEW_RPM : 0), q(isNum(fuel) ? fuel : 0), isNum(soc) ? q(soc / 100) : -1,
-                tq(oil), tq(gt), lim && isNum(oil) && oil > lim ? 1 : 0, isNum(gt) && gt > GEAR_HOT ? 1 : 0,
-                tq(cool), isNum(cons) ? q(cons / LCP_CONS) : -1, limC && isNum(cool) && cool > limC ? 1 : 0, 0];
+                tq(oil), tq(gt), lim && isNum(oil) && oil > lim ? blink : 0, isNum(gt) && gt > GEAR_HOT ? blink : 0,
+                tq(cool), isNum(cons) ? q(cons / LCP_CONS) : -1, limC && isNum(cool) && cool > limC ? blink : 0, 0];
             const key = vals.join('|');
             if (!force && key === x.last) return;
             x.last = key;
