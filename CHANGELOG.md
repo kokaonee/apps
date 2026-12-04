@@ -2,6 +2,10 @@
 
 Newest first. Dates are when the build was pushed.
 
+## Dec 4 2026
+
+- **Cluster Themes 0.19.52:** Live Cockpit much lighter on the cluster's GPU: the numbered marks' and the needles' exact points on the line are worked out once / per value in the app instead of for every pixel every frame (0.19.49 had the cluster crash in the car); the marks are only drawn near the line. Looks the same.
+
 ## Dec 3 2026
 
 - **Cluster Themes 0.19.51:** Live Cockpit, standing with the limiter or cruise control set: a second needle at the set speed, in exactly the speed needle's place and shape, to check the needle against the marks without driving. Gone as soon as the car moves. (Replaces 0.19.50's thin green line.)

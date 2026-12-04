@@ -1805,6 +1805,11 @@ uniform float u_cum[16];   // arc length at each point
 uniform float u_n;         // points used
 uniform vec4 u_scale;      // arc length at 0 and at the top mark, at the knot (u_knot), the line's whole length
 uniform float u_tickLean; // > 0: the marks lean towards the middle (BMW's slant): square off the line plus this much of +x (left frame)
+uniform vec4 u_mjS[12];    // the numbered marks' points on the line and its direction there (speed; worked out in hud.js)
+uniform vec4 u_mjR[12];    // the same for the rev scale
+uniform vec4 u_ndS;        // the speed needle: point on the line, direction (unit); u_ndR the rev needle, u_ndX the set speed's
+uniform vec4 u_ndR;
+uniform vec4 u_ndX;
 uniform vec2 u_set;        // cruise control / limiter set speed 0..1 (< 0: none; sent only at a standstill), y unused
 uniform float u_skN;       // > 1: the scale follows a table (BMW's marks traced from a photo): u_skN arc lengths of the
 uniform float u_sk[12];    // numbered marks, evenly in value between them; u_tv the vector from each numbered mark's point
@@ -1851,27 +1856,6 @@ float edgeX(float y, vec2 t, vec2 m, vec2 b, float k) {
     float e2 = m.x + (b.x - m.x) * (y - m.y) / (b.y - m.y);
     float hk = max(k - abs(e1 - e2), 0.0) / max(k, 0.001);
     return max(e1, e2) + hk * hk * k * 0.25;
-}
-// the point and direction of the line at arc length s (exactly, also round the corners)
-void lcpAt(float s, out vec2 pt, out vec2 tg) {
-    pt = u_path[0]; tg = vec2(1.0, 0.0);
-    for (int i = 0; i < 15; i++) {
-        if (float(i) >= u_n - 1.0) break;
-        vec2 a = u_path[i], b = u_path[i + 1];
-        vec4 ar = u_arc[i];
-        float L = u_cum[i + 1] - u_cum[i];
-        float h = clamp((s - u_cum[i]) / max(L, 0.001), 0.0, 1.0);
-        if (s < u_cum[i] && i > 0) break;
-        if (ar.z > 0.5) {
-            vec2 ca = a - ar.xy;
-            float ang = atan(ca.y, ca.x) + ar.w * h;
-            vec2 u = vec2(cos(ang), sin(ang));
-            pt = ar.xy + u * ar.z; tg = vec2(-u.y, u.x) * sign(ar.w);
-        } else {
-            vec2 ba = b - a;
-            pt = a + ba * h; tg = ba / max(length(ba), 0.001);
-        }
-    }
 }
 vec3 put(vec3 c, vec3 col, float a) { return mix(c, col, clamp(a, 0.0, 1.0)); }
 
@@ -2003,7 +1987,7 @@ void main() {
         float nN = tk.x * tk.y;
         float stp = u_skN > 1.5 ? segL / nN : pw ? (s < sm ? (sm - s0) / (kn * nN) : (s1 - sm) / ((1.0 - kn) * nN)) : (s1 - s0) / nN;
         float tt = f * nN;
-        if (u_tickLean > 0.0) {
+        if (u_tickLean > 0.0 && sd > -8.0 && sd < 95.0) {
             // slanted marks (BMW's): each from its point on the line, leaning towards the middle; the point found by stepping along
             // the line's direction from the nearest point (close enough over a mark's reach); this mark and its neighbours
             for (int dk = -1; dk <= 1; dk++) {
@@ -2012,13 +1996,11 @@ void main() {
                 bool major = mod(k, tk.y) < 0.5;
                 float len = major ? max(u_panelB.z + 6.0, 24.0) : 12.0;
                 vec2 P = bn + bt * (k - tt) * stp, tgk = bt;
-                if (major && u_skN > 1.5) {   // the numbered marks reach far: their point exactly (stepping is off round a corner)
-                    float xk = k / nN * (u_skN - 1.0), sk = u_sk[0];
-                    for (int i = 0; i < 11; i++) {
-                        if (float(i) >= u_skN - 1.0) break;
-                        if (xk >= float(i)) sk = mix(u_sk[i], u_sk[i + 1], clamp(xk - float(i), 0.0, 1.0));
+                if (major && u_skN > 1.5) {   // the numbered marks reach far: their exact point (stepping is off round a corner)
+                    float j = floor(k / tk.y + 0.5);
+                    for (int i = 0; i < 12; i++) {
+                        if (float(i) == j) { vec4 mj = right ? u_mjR[i] : u_mjS[i]; P = mj.xy; tgk = mj.zw; }
                     }
-                    lcpAt(sk, P, tgk);
                 }
                 vec2 dir = normalize(vec2(-bt.y, bt.x) + vec2(u_tickLean, 0.0));
                 if (u_skN > 1.5) {   // the traced marks: their slant and length, in between interpolated
@@ -2058,7 +2040,7 @@ void main() {
                     c = put(c, WHITE * 0.85, cov(length(pa - ba * hseg) - 1.1));
                 }
             }
-        } else {
+        } else if (u_tickLean <= 0.0) {
             float k = floor(tt + 0.5);
             float along = abs(tt - k) * stp;
             bool major = mod(k, tk.y) < 0.5;
@@ -2078,16 +2060,8 @@ void main() {
         // the needle: an orange-red bar from just outside the line inwards, with a soft glow; with the traced table it
         // leans like BMW's marks there (the slant at its value), from the line along that mark
         if (u_skN > 1.5) {
-            float xv = clamp(v, 0.0, 1.0) * (u_skN - 1.0);
-            vec2 tvn = u_tv[0];
-            for (int i = 0; i < 11; i++) {
-                if (float(i) >= u_skN - 1.0) break;
-                if (xv >= float(i)) tvn = mix(u_tv[i], u_tv[i + 1], clamp(xv - float(i), 0.0, 1.0));
-            }
-            vec2 Pn, tgn;
-            lcpAt(sv, Pn, tgn);
-            vec2 nd = normalize(tvn);
-            vec2 n0 = Pn - nd * 9.0, n1 = Pn + nd * 52.0;
+            vec4 nd = right ? u_ndR : u_ndS;
+            vec2 n0 = nd.xy - nd.zw * 9.0, n1 = nd.xy + nd.zw * 52.0;
             vec2 pa = q - n0, ba = n1 - n0;
             float hseg = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
             float dn = length(pa - ba * hseg);
@@ -2097,19 +2071,7 @@ void main() {
             // the set speed (only sent at a standstill, to check the needle against the marks): a second needle in exactly
             // the speed needle's place and shape at that speed
             if (!right && u_set.x >= 0.0) {
-                float xs = clamp(u_set.x, 0.0, 1.0) * (u_skN - 1.0), ssk = u_sk[0];
-                vec2 tvs = u_tv[0];
-                for (int i = 0; i < 11; i++) {
-                    if (float(i) >= u_skN - 1.0) break;
-                    if (xs >= float(i)) {
-                        float hh = clamp(xs - float(i), 0.0, 1.0);
-                        ssk = mix(u_sk[i], u_sk[i + 1], hh); tvs = mix(u_tv[i], u_tv[i + 1], hh);
-                    }
-                }
-                vec2 Ps, tgs;
-                lcpAt(ssk, Ps, tgs);
-                vec2 sdir = normalize(tvs);
-                vec2 m0 = Ps - sdir * 9.0, m1 = Ps + sdir * 52.0;
+                vec2 m0 = u_ndX.xy - u_ndX.zw * 9.0, m1 = u_ndX.xy + u_ndX.zw * 52.0;
                 pa = q - m0; ba = m1 - m0;
                 hseg = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
                 float ds = length(pa - ba * hseg), sf = 1.0 - smoothstep(0.85, 1.0, hseg);

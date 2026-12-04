@@ -354,6 +354,39 @@ const TILE_BAR = {
 };
 const TILE_MAX = 14;       // half a flash: red, then the normal colour
 // widgets that show the shift cue (the reaction time is learned only while one of them is drawn)
+/** Live Cockpit: the line's point and direction at arc length s ([x, y, tx, ty], layer px; geo: the path as sent). */
+function lcpAt(geo, s) {
+    let r = [geo.pts[0], geo.pts[1], 1, 0];
+    for (let i = 0; i < geo.n - 1; i++) {
+        if (s < geo.cum[i] && i > 0) break;
+        const ax = geo.pts[2 * i], ay = geo.pts[2 * i + 1], bx = geo.pts[2 * i + 2], by = geo.pts[2 * i + 3];
+        const cx = geo.arc[4 * i], cy = geo.arc[4 * i + 1], rad = geo.arc[4 * i + 2], sw = geo.arc[4 * i + 3];
+        const L = geo.cum[i + 1] - geo.cum[i], h = Math.min(1, Math.max(0, (s - geo.cum[i]) / Math.max(L, 0.001)));
+        if (rad > 0.5) {
+            const a = Math.atan2(ay - cy, ax - cx) + sw * h, ux = Math.cos(a), uy = Math.sin(a), sg = Math.sign(sw);
+            r = [cx + ux * rad, cy + uy * rad, -uy * sg, ux * sg];
+        } else {
+            const dx = bx - ax, dy = by - ay, l = Math.max(Math.hypot(dx, dy), 0.001);
+            r = [ax + dx * h, ay + dy * h, dx / l, dy / l];
+        }
+    }
+    return r;
+}
+/** Its arc length and traced mark vector at a scale fraction f (0..1), from the table (evenly in value between marks). */
+function lcpS(geo, f) {
+    const n = geo.st.length - 1, x = Math.min(1, Math.max(0, f)) * n, i = Math.min(Math.floor(x), n - 1), h = x - i;
+    return geo.st[i] + (geo.st[i + 1] - geo.st[i]) * h;
+}
+function lcpTv(geo, f) {
+    const n = geo.tv.length - 1, x = Math.min(1, Math.max(0, f)) * n, i = Math.min(Math.floor(x), n - 1), h = x - i;
+    return [geo.tv[i][0] + (geo.tv[i + 1][0] - geo.tv[i][0]) * h, geo.tv[i][1] + (geo.tv[i + 1][1] - geo.tv[i][1]) * h];
+}
+function lcpNeedle(geo, f) {
+    if (!geo.st || geo.st.length < 2) return [0, 0, 1, 0];
+    const p = lcpAt(geo, lcpS(geo, f)), t = lcpTv(geo, f), l = Math.max(Math.hypot(t[0], t[1]), 0.001);
+    return [Math.round(p[0] * 10) / 10, Math.round(p[1] * 10) / 10, Math.round(t[0] / l * 1000) / 1000, Math.round(t[1] / l * 1000) / 1000];
+}
+
 const MVIEW_RPM = 8000;            // the M view theme's rev scale: 0..8
 const MVIEW_SPEED = { us: 200, metric: 330 };
 // the Live Cockpit theme's bracket gauges: coolant, oil and gearbox 0..150 C (user, Nov 26); the gearbox counts as hot from GEAR_HOT C
@@ -2465,6 +2498,14 @@ class HudApp {
                 c.uniform(ref, 'u_skN', [st.length >= 2 && tv.length === st.length ? st.length : 0]);
                 c.uniform(ref, 'u_sk', sk, { type: 'float' });
                 c.uniform(ref, 'u_tv', tva, { type: 'vec2' });
+                // the points that need the line exactly (the numbered marks, the needles) worked out here, not per pixel
+                // (the shader doing it per pixel was too much for the cluster's GPU, Dec 4)
+                const geo = { pts, arc, cum, n: path.length, st, tv: tv.map((v) => v || [1, 0]) };
+                w._lcpGeo = geo;
+                const metric = this.setting('units') !== 'us';
+                const maj = (nMaj) => { const o = []; for (let j = 0; j < 12; j++) { const r = j < nMaj ? lcpAt(geo, lcpS(geo, j / (nMaj - 1))) : [0, 0, 1, 0]; o.push(r[0], r[1], r[2], r[3]); } return o; };
+                c.uniform(ref, 'u_mjS', maj(metric ? 12 : 11), { type: 'vec4' });
+                c.uniform(ref, 'u_mjR', maj(9), { type: 'vec4' });
             }
             const us = this.setting('units') === 'us';
             c.uniform(ref, 'u_ticks', us ? [10, 2, 8, 2] : [11, 3, 8, 2]);   // a mark every 10 mph / 10 km/h; every 500 rpm
@@ -3223,6 +3264,12 @@ class HudApp {
             x.c.uniform(x.ref, 'u_fuel', [vals[2]]);
             x.c.uniform(x.ref, 'u_soc', [vals[3]]);
             x.c.uniform(x.ref, 'u_set', vals.slice(12, 14));
+            const geo = w._lcpGeo;
+            if (geo) {   // the needles: point on the line and direction (along the traced mark at that value)
+                x.c.uniform(x.ref, 'u_ndS', lcpNeedle(geo, vals[0]));
+                x.c.uniform(x.ref, 'u_ndR', lcpNeedle(geo, vals[1]));
+                x.c.uniform(x.ref, 'u_ndX', vals[12] >= 0 ? lcpNeedle(geo, vals[12]) : [0, 0, 1, 0]);
+            }
             x.c.uniform(x.ref, 'u_barV', vals.slice(4, 8));
             x.c.uniform(x.ref, 'u_barV2', vals.slice(8, 12));
         } else if (w.type === 'mdash') {
