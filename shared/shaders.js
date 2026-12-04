@@ -1798,48 +1798,39 @@ precision highp float;
 precision mediump float;
 #endif
 varying vec2 v_uv;
-uniform vec2 u_size;
-uniform vec2 u_path[16];   // the left scale's line, layer px: the points where its straight pieces and arcs meet
-uniform vec4 u_arc[16];    // piece i (point i to i + 1): arc centre x, y, radius, sweep (radians); radius 0 = straight
-uniform float u_cum[16];   // arc length at each point
-uniform float u_n;         // points used
-uniform vec4 u_scale;      // arc length at 0 and at the top mark, at the knot (u_knot), the line's whole length
-uniform float u_tickLean; // > 0: the marks lean towards the middle (BMW's slant): square off the line plus this much of +x (left frame)
-uniform vec4 u_mjS[12];    // the numbered marks' points on the line and its direction there (speed; worked out in hud.js)
-uniform vec4 u_mjR[12];    // the same for the rev scale
-uniform vec4 u_ndS;        // the speed needle: point on the line, direction (unit); u_ndR the rev needle, u_ndX the set speed's
-uniform vec4 u_ndR;
+// Packed tight (Dec 4 2026: at 130 uniform vectors the KOMBI restarted as soon as the layout showed; 0.19.36's 72
+// declared / 44 packed held): 47, all vec4.
+// The left scale's line, layer px, from its bottom end to its top end: straight pieces with 6 round corners between them.
+uniform vec4 u_ca[6];      // corner i: arc centre x, y, radius, sweep (radians)
+uniform vec4 u_cb[6];      // its start point x, y and end point x, y
+uniform vec4 u_cc[2];      // arc length at each corner's start (0..5), at the scale's 0, the line's whole length
+uniform vec4 u_ends;       // the line's bottom end x, y and top end x, y
+uniform vec4 u_skv[3];     // the arc lengths of the numbered marks (BMW's traced from a photo), 4 a row; values evenly between
+uniform vec4 u_mk[9];      // the numbered marks' thin lines, from and to point each packed in a float (hud.js lcpPk): speed's
+                           // 2nd .. 2nd to last number (11) then the rev scale's 1 .. 7, 2 a row
+uniform vec4 u_ndS;        // the speed needle: point on the line, direction (unit); u_ndR the rev needle; u_ndX the set
+uniform vec4 u_ndR;        // speed's (standing with the limiter set; direction 0 = none). All worked out in hud.js.
 uniform vec4 u_ndX;
-uniform vec2 u_set;        // cruise control / limiter set speed 0..1 (< 0: none; sent only at a standstill), y unused
-uniform float u_skN;       // > 1: the scale follows a table (BMW's marks traced from a photo): u_skN arc lengths of the
-uniform float u_sk[12];    // numbered marks, evenly in value between them; u_tv the vector from each numbered mark's point
-uniform vec2 u_tv[12];     // on the line to its inner end (the long marks' slant and length)
-uniform float u_knot;      // 0..1: the scale runs at two rates, 0..u_knot of it up to u_scale.z, the rest beyond (0 = one rate)
 uniform vec4 u_ticks;      // speed: numbered marks, steps per number; rpm: the same
-uniform float u_speed;     // 0..1
-uniform float u_rpm;       // 0..1
-uniform float u_redFrom;   // 0..1 of the rev scale
+uniform vec4 u_val;        // speed 0..1, rpm 0..1, fuel 0..1, hybrid battery 0..1 (< 0: unknown, no mark)
+uniform vec4 u_misc;       // unused, redline 0..1 of the rev scale, numbered marks in u_skv, the chevron tip's rounding (px)
 uniform vec4 u_dial;       // fuel dial: centre x, y, radius (the battery dial is its mirror)
-uniform vec2 u_dialAng;    // its angle (degrees, 0 = right, 90 = down) at full and at empty
-uniform float u_fuel;      // 0..1
-uniform float u_soc;       // 0..1, the hybrid battery; < 0: unknown (no mark)
+uniform vec4 u_ang;        // the dial's angle (degrees, 0 = right, 90 = down) at full and at empty; the bar value where a
+                           // temperature bar starts to warm up from blue and where it is fully red
 uniform vec4 u_line;       // the line over the speed: from x, to x, y; the bottom line runs on to x
 uniform vec4 u_lineR;      // the line under the gear (mirrored frame): from x, to x, y
 uniform vec4 u_tray;       // the check-control tray: left x, right x, top y, corner radius (layer px, not mirrored)
 uniform vec4 u_bar;        // the bracket gauges (mirrored frame): offset from the chevron edge, width, top y, bottom y
 uniform vec4 u_barV;       // left value 0..1, right value 0..1 (< 0: unknown), left hot, right hot (over the limit: 1 lit, 2 dark, blinking)
-uniform vec2 u_bar2;       // the outer bracket gauges: offset from the chevron edge, width (0 = none); top / bottom as u_bar
+uniform vec4 u_b2sv;       // the outer bracket gauges: offset, width (0 = none); the needles' arc lengths: speed, rpm
 uniform vec4 u_barV2;      // as u_barV for the outer ones
 uniform vec4 u_heat;       // 1: that bar is a temperature, coloured blue (cold) .. orange .. red (hot): inner left, inner right, outer left, outer right
-uniform vec2 u_heatAt;     // the bar value (0..1) where it starts to warm up from blue and where it is fully red
 uniform vec4 u_hole;       // the map window x, y, w, h (w 0 = none)
-uniform float u_holeR;
+uniform vec4 u_hole2;      // its corner radius; > 0: an oval feathered over this many px; > 0: all of u_hole between the
+                           // two panels' chevron edges (BMW's map view), fading out over this many px; layer width
 uniform vec4 u_panel;      // the dark panel's inner edge: its top point x, y and its point at the middle x, y
-uniform vec4 u_panelB;     // its bottom point x, y; z: how far inside the line the panel starts (0 = no panel)
-uniform float u_oval;      // > 0: the map window is an oval inside u_hole, feathered over this many px
-uniform float u_panelRound; // the chevron's tip rounded over this many px of x (a smooth max of its two edges; 0 = sharp)
-uniform float u_holeChev;  // > 0: the map window is all of u_hole between the two panels' chevron edges (BMW's map
-                           // view), fading out over this many px at the edges and the rect's top and bottom
+uniform vec4 u_panelB;     // its bottom point x, y; z: how far inside the line the panel starts (0 = no panel); layer height
+#define u_size vec2(u_hole2.w, u_panelB.w)
 
 const vec3 WHITE = vec3(0.92, 0.93, 0.95);
 const vec3 GREY = vec3(0.55, 0.57, 0.6);
@@ -1848,6 +1839,19 @@ const vec3 RED = vec3(0.95, 0.1, 0.12);
 const vec3 NEEDLE = vec3(1.0, 0.36, 0.08);
 
 float cov(float d) { return clamp(0.5 - d, 0.0, 1.0); }
+
+// a point packed in a float by hud.js (lcpPk): (round(x) + 2048) * 4096 + round(y) + 2048
+vec2 unpk(float v) { float y = mod(v, 4096.0); return vec2((v - y) / 4096.0, y) - 2048.0; }
+
+// the nearest point on a straight piece a..b to q: keep it in best / s / sd / bn / bt if nearer (s0: arc length at a)
+void segNear(vec2 q, vec2 a, vec2 b, float s0, inout float best, inout float s, inout float sd, inout vec2 bn, inout vec2 bt) {
+    vec2 ba = b - a;
+    float L = max(length(ba), 0.001);
+    float h = clamp(dot(q - a, ba) / (L * L), 0.0, 1.0);
+    vec2 n = a + ba * h, t = ba / L, d = q - n;
+    float dist = length(d);
+    if (dist < best) { best = dist; s = s0 + h * L; sd = t.x * d.y - t.y * d.x; bn = n; bt = t; }
+}
 
 // the panel's chevron edge at height y: the larger of its two straight edges (top point t to the middle point m, m to the
 // bottom point b), the tip rounded by a smooth max over k px (BMW's panel edge curves round the middle)
@@ -1870,7 +1874,7 @@ vec3 bracket(vec3 c, float inner, float y, float x0, float x1, float top, float 
         float body = across * clamp(y - yv + 0.5, 0.0, 1.0) * inY;
         vec3 fill = WHITE;
         if (heat > 0.5) {   // blue while cold, through orange, to bright red once hot (a soft change in between)
-            float k = smoothstep(u_heatAt.x, u_heatAt.y, bv);
+            float k = smoothstep(u_ang.z, u_ang.w, bv);
             fill = k < 0.5 ? mix(vec3(0.16, 0.46, 1.0), vec3(1.0, 0.5, 0.06), k * 2.0) : mix(vec3(1.0, 0.5, 0.06), vec3(1.0, 0.07, 0.05), k * 2.0 - 1.0);
         }
         // over the warning limit: red, blinking (hot 1 lit, 2 dark; hud.js alternates them)
@@ -1887,60 +1891,44 @@ void main() {
     float ink = 0.0;   // the lines and the tray: drawn over the map window too
 
     // the nearest point of the line: its arc length s and the signed distance sd (+ inside the scale); the corners
-    // are true arcs (as mview), so the curve stays round
+    // are true arcs, so the curve stays round
     float best = 1e6, s = 0.0, sd = 0.0;
     vec2 bn = vec2(0.0), bt = vec2(1.0, 0.0);   // the nearest point of the line and its direction there
-    for (int i = 0; i < 15; i++) {
-        if (float(i) >= u_n - 1.0) break;
-        vec2 a = u_path[i], b = u_path[i + 1];
-        vec4 ar = u_arc[i];
-        vec2 n, t;
-        float along;
-        if (ar.z > 0.5) {
-            vec2 ca = a - ar.xy, cq = q - ar.xy;
-            float rel = atan(ca.x * cq.y - ca.y * cq.x, dot(ca, cq));
-            float h = clamp(rel / ar.w, 0.0, 1.0);
-            float ang = atan(ca.y, ca.x) + ar.w * h;
-            vec2 u = vec2(cos(ang), sin(ang));
-            n = ar.xy + u * ar.z;
-            t = vec2(-u.y, u.x) * sign(ar.w);
-            along = abs(ar.w) * ar.z * h;
-        } else {
-            vec2 ba = b - a;
-            float L = max(length(ba), 0.001);
-            float h = clamp(dot(q - a, ba) / (L * L), 0.0, 1.0);
-            n = a + ba * h; t = ba / L; along = h * L;
-        }
-        vec2 d = q - n;
+    float cum[6];
+    cum[0] = u_cc[0].x; cum[1] = u_cc[0].y; cum[2] = u_cc[0].z; cum[3] = u_cc[0].w; cum[4] = u_cc[1].x; cum[5] = u_cc[1].y;
+    vec2 pe = u_ends.xy;
+    float pc = 0.0;
+    for (int i = 0; i < 6; i++) {
+        vec4 ar = u_ca[i], cb = u_cb[i];
+        segNear(q, pe, cb.xy, pc, best, s, sd, bn, bt);     // the straight piece up to this corner
+        vec2 ca = cb.xy - ar.xy, cq = q - ar.xy;
+        float rel = atan(ca.x * cq.y - ca.y * cq.x, dot(ca, cq));
+        float h = clamp(rel / ar.w, 0.0, 1.0);
+        float ang = atan(ca.y, ca.x) + ar.w * h;
+        vec2 u = vec2(cos(ang), sin(ang));
+        vec2 n = ar.xy + u * ar.z, d = q - n;
         float dist = length(d);
-        if (dist < best) { best = dist; s = u_cum[i] + along; sd = t.x * d.y - t.y * d.x; bn = n; bt = t; }
+        if (dist < best) { vec2 t = vec2(-u.y, u.x) * sign(ar.w); best = dist; s = cum[i] + abs(ar.w) * ar.z * h; sd = t.x * d.y - t.y * d.x; bn = n; bt = t; }
+        pe = cb.zw; pc = cum[i] + abs(ar.w) * ar.z;
     }
-    float total = u_scale.w, s0 = u_scale.x, s1 = u_scale.y;
-    float v = right ? u_rpm : u_speed;
-    // two rates (u_knot): BMW's numbers below 120 km/h spread wider along the lower slant than those above it
-    float kn = u_knot, sm = u_scale.z;
-    bool pw = kn > 0.0 && kn < 1.0;
-    float sv = pw ? (v < kn ? mix(s0, sm, v / kn) : mix(sm, s1, (v - kn) / (1.0 - kn))) : mix(s0, s1, v);
-    float f = pw ? (s < sm ? kn * (s - s0) / (sm - s0) : kn + (1.0 - kn) * (s - sm) / (s1 - sm)) : (s - s0) / (s1 - s0);
-    float segL = s1 - s0;      // with the table: the arc length of the segment s lies in (one value step's worth)
-    if (u_skN > 1.5) {
-        float nS = u_skN - 1.0, xv = clamp(v, 0.0, 1.0) * nS;
-        float sa = u_sk[0], sb = u_sk[1], fa = 0.0;
-        sv = u_sk[0];
-        for (int i = 0; i < 11; i++) {
-            if (float(i) >= nS) break;
-            float a0 = u_sk[i], a1 = u_sk[i + 1];
-            if (xv >= float(i)) sv = mix(a0, a1, clamp(xv - float(i), 0.0, 1.0));
-            if (s >= a0 || i == 0) { sa = a0; sb = a1; fa = float(i); }
-        }
-        f = (fa + (s - sa) / max(sb - sa, 0.001)) / nS;
-        segL = (sb - sa) * nS;
+    segNear(q, pe, u_ends.zw, pc, best, s, sd, bn, bt);    // the last straight piece, to the top end
+    float total = u_cc[1].w, s0 = u_cc[1].z;
+    float sv = right ? u_b2sv.w : u_b2sv.z;     // the needle's arc length (hud.js)
+    // the scale fraction at s: the numbered marks' table, evenly in value between two
+    float sk[12];
+    for (int i = 0; i < 3; i++) { sk[i * 4] = u_skv[i].x; sk[i * 4 + 1] = u_skv[i].y; sk[i * 4 + 2] = u_skv[i].z; sk[i * 4 + 3] = u_skv[i].w; }
+    float nS = u_misc.z - 1.0, sa = sk[0], sb = sk[1], fa = 0.0;
+    for (int i = 0; i < 11; i++) {
+        if (float(i) >= nS) break;
+        if (s >= sk[i] || i == 0) { sa = sk[i]; sb = sk[i + 1]; fa = float(i); }
     }
+    float f = (fa + (s - sa) / max(sb - sa, 0.001)) / nS;
+    float segL = (sb - sa) * nS;
 
     // the dark panel inside the scale, and how far a point is inside its chevron edge (inner)
     vec2 t = u_panel.xy, m = u_panel.zw, b = u_panelB.xy;
-    float ex = edgeX(q.y, t, m, b, u_panelRound);
-    float slope = (edgeX(q.y + 1.0, t, m, b, u_panelRound) - edgeX(q.y - 1.0, t, m, b, u_panelRound)) * 0.5;
+    float ex = edgeX(q.y, t, m, b, u_misc.w);
+    float slope = (edgeX(q.y + 1.0, t, m, b, u_misc.w) - edgeX(q.y - 1.0, t, m, b, u_misc.w)) * 0.5;
     float inner = (ex - q.x) / sqrt(1.0 + slope * slope);
     if (u_panelB.z > 0.0 && sd > 0.0) {
         float pm = clamp(inner + 0.5, 0.0, 1.0) * smoothstep(u_panelB.z, u_panelB.z + 3.0, sd) * step(t.y, q.y);
@@ -1953,8 +1941,8 @@ void main() {
     // the bracket gauges along the upper chevron edge
     if (u_bar.y > 0.0 && q.y >= u_bar.z - 2.0 && q.y <= u_bar.w + 2.0) {
         c = bracket(c, inner, q.y, u_bar.x, u_bar.x + u_bar.y, u_bar.z, u_bar.w, right ? u_barV.y : u_barV.x, right ? u_barV.w : u_barV.z, right ? u_heat.y : u_heat.x);
-        if (u_bar2.y > 0.0)
-            c = bracket(c, inner, q.y, u_bar2.x, u_bar2.x + u_bar2.y, u_bar.z, u_bar.w, right ? u_barV2.y : u_barV2.x, right ? u_barV2.w : u_barV2.z, right ? u_heat.w : u_heat.z);
+        if (u_b2sv.y > 0.0)
+            c = bracket(c, inner, q.y, u_b2sv.x, u_b2sv.x + u_b2sv.y, u_bar.z, u_bar.w, right ? u_barV2.y : u_barV2.x, right ? u_barV2.w : u_barV2.z, right ? u_heat.w : u_heat.z);
     }
 
     if (best < 160.0) {
@@ -1982,107 +1970,57 @@ void main() {
         c = put(c, WHITE, cov(abs(sd) - 1.6) * ends * cap);
         c = put(c, WHITE * 0.5, exp(-abs(sd) / 2.5) * ends * cap * 0.18);
         c = put(c, WHITE * 0.72, cov(abs(sd - 5.0) - 3.0) * ends * cap);
-        // the marks inside it: a long one at each number and a short one between two
+        // the marks: BMW's start as a short stub square off the band, wide at it and tapering (the minor ones only
+        // that); a numbered one also has a thin line from the band's inner edge to its slanted inner end (a V)
         vec2 tk = right ? u_ticks.zw : u_ticks.xy;
         float nN = tk.x * tk.y;
-        float stp = u_skN > 1.5 ? segL / nN : pw ? (s < sm ? (sm - s0) / (kn * nN) : (s1 - sm) / ((1.0 - kn) * nN)) : (s1 - s0) / nN;
-        float tt = f * nN;
-        if (u_tickLean > 0.0 && sd > -8.0 && sd < 95.0) {
-            // slanted marks (BMW's): each from its point on the line, leaning towards the middle; the point found by stepping along
-            // the line's direction from the nearest point (close enough over a mark's reach); this mark and its neighbours
+        float stp = segL / nN, tt = f * nN;
+        if (sd > -8.0 && sd < 95.0) {
             for (int dk = -1; dk <= 1; dk++) {
                 float k = floor(tt + 0.5) + float(dk);
                 if (k < 0.0 || k > nN) continue;
                 bool major = mod(k, tk.y) < 0.5;
-                float len = major ? max(u_panelB.z + 6.0, 24.0) : 12.0;
-                vec2 P = bn + bt * (k - tt) * stp, tgk = bt;
-                if (major && u_skN > 1.5) {   // the numbered marks reach far: their exact point (stepping is off round a corner)
-                    float j = floor(k / tk.y + 0.5);
-                    for (int i = 0; i < 12; i++) {
-                        if (float(i) == j) { vec4 mj = right ? u_mjR[i] : u_mjS[i]; P = mj.xy; tgk = mj.zw; }
-                    }
-                }
-                vec2 dir = normalize(vec2(-bt.y, bt.x) + vec2(u_tickLean, 0.0));
-                if (u_skN > 1.5) {   // the traced marks: their slant and length, in between interpolated
-                    float xk = k / nN * (u_skN - 1.0);
-                    vec2 tv = u_tv[0];
-                    for (int i = 0; i < 11; i++) {
-                        if (float(i) >= u_skN - 1.0) break;
-                        if (xk >= float(i)) tv = mix(u_tv[i], u_tv[i + 1], clamp(xk - float(i), 0.0, 1.0));
-                    }
-                    dir = normalize(tv);
-                    if (major) len = length(tv);
-                }
-                // BMW's: every mark starts as a short stub square off the line, wide at the line and tapering (minor: only
-                // that); a numbered one carries on from the stub's tip as a thin line to its slanted inner end
-                vec2 nrm = vec2(-tgk.y, tgk.x);
-                bool last = k > nN - 0.5;                        // 330 / 8: the rim's end turns down as a wide notch
-                float sl = last ? 16.0 : major ? 13.0 : 13.0;   // off the band's inner edge (8 px in)
+                bool last = k > nN - 0.5;                       // 330 / 8: the rim's end turns down as a wide notch
+                vec2 P = bn + bt * (k - tt) * stp, nrm = vec2(-bt.y, bt.x);
+                float sl = last ? 16.0 : 13.0;
                 vec2 st0 = P + nrm * 6.0, st1 = P + nrm * sl;
                 vec2 pa = q - st0, ba = st1 - st0;
                 float hseg = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
-                float dseg = length(pa - ba * hseg);
-                c = put(c, major ? WHITE * 0.9 : WHITE * 0.75, cov(dseg - (last ? mix(3.4, 1.3, hseg) : major ? mix(3.4, 1.0, hseg) : mix(2.1, 1.5, hseg))));
-                if (major && u_skN > 1.5) {
-                    // the thin line: none at 0 (the needle's place) or where the traced mark is only its stub; tapering
-                    // and fading out towards the number, as BMW's
-                    // from the band's inner edge, so the stub and the line part there as BMW's V
-                    vec2 l0 = P + nrm * 8.0, a1 = P + dir * len;
-                    pa = q - l0; ba = a1 - l0;
-                    hseg = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
-                    dseg = length(pa - ba * hseg);
-                    float on = step(0.5, k) * step(sl + 4.0, len);
-                    c = put(c, WHITE * 0.85, cov(dseg - mix(1.8, 0.9, hseg)) * (1.0 - 0.4 * smoothstep(0.65, 1.0, hseg)) * on);
-                } else if (major) {
-                    vec2 a1 = P + dir * len;
-                    pa = q - st1; ba = a1 - st1;
-                    hseg = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
-                    c = put(c, WHITE * 0.85, cov(length(pa - ba * hseg) - 1.1));
+                c = put(c, major ? WHITE * 0.9 : WHITE * 0.75, cov(length(pa - ba * hseg) - (last ? mix(3.4, 1.3, hseg) : major ? mix(3.4, 1.0, hseg) : mix(2.1, 1.5, hseg))));
+                if (major && !last && k > 0.5) {
+                    float j = floor(k / tk.y + 0.5) - 1.0 + (right ? 11.0 : 0.0);   // its line in u_mk
+                    vec2 mf = vec2(0.0);
+                    for (int i = 0; i < 9; i++) {
+                        if (float(i) == floor(j * 0.5)) mf = mod(j, 2.0) < 0.5 ? u_mk[i].xy : u_mk[i].zw;
+                    }
+                    vec2 m0 = unpk(mf.x), m1 = unpk(mf.y);
+                    pa = q - m0; ba = m1 - m0;
+                    float bb = dot(ba, ba);
+                    if (bb > 1.0) {
+                        hseg = clamp(dot(pa, ba) / bb, 0.0, 1.0);
+                        c = put(c, WHITE * 0.85, cov(length(pa - ba * hseg) - mix(1.8, 0.9, hseg)) * (1.0 - 0.4 * smoothstep(0.65, 1.0, hseg)));
+                    }
                 }
-            }
-        } else if (u_tickLean <= 0.0) {
-            float k = floor(tt + 0.5);
-            float along = abs(tt - k) * stp;
-            bool major = mod(k, tk.y) < 0.5;
-            float len = major ? max(u_panelB.z + 4.0, 24.0) : 11.0;   // the long ones across the dark band to the numbers
-            if (k >= 0.0 && k <= tk.x * tk.y && sd > 0.0) {
-                float a = cov(along - (major ? 1.1 : 0.9)) * cov(sd - len) * smoothstep(2.0, 4.0, sd);
-                c = put(c, major ? WHITE * 0.85 : GREY, a);
             }
         }
         // the rev scale from the redline on: a thin band just outside the line, orange turning red (calm, no dashes)
-        if (right && f >= u_redFrom - 0.01 && f <= 1.0) {
-            float zt = clamp((f - u_redFrom) / max(1.0 - u_redFrom, 0.001), 0.0, 1.0);
+        if (right && f >= u_misc.y - 0.01 && f <= 1.0) {
+            float zt = clamp((f - u_misc.y) / max(1.0 - u_misc.y, 0.001), 0.0, 1.0);
             vec3 zc = mix(vec3(1.0, 0.42, 0.08), RED, smoothstep(0.3, 0.7, zt));
-            float ends2 = smoothstep(u_redFrom - 0.01, u_redFrom + 0.005, f);
+            float ends2 = smoothstep(u_misc.y - 0.01, u_misc.y + 0.005, f);
             c = put(c, zc, cov(abs(sd + 5.5) - 2.0) * ends2 * 0.95);
         }
-        // the needle: an orange-red bar from just outside the line inwards, with a soft glow; with the traced table it
-        // leans like BMW's marks there (the slant at its value), from the line along that mark
-        if (u_skN > 1.5) {
-            vec4 nd = right ? u_ndR : u_ndS;
+        // the needle: an orange-red bar from just outside the line inwards along BMW's mark slant there, soft glow;
+        // standing with the limiter set, a second one at the set speed (to check the needle against the marks)
+        for (int ni = 0; ni < 2; ni++) {
+            vec4 nd = ni == 0 ? (right ? u_ndR : u_ndS) : u_ndX;
+            if (ni == 1 && (right || dot(nd.zw, nd.zw) < 0.25)) break;
             vec2 n0 = nd.xy - nd.zw * 9.0, n1 = nd.xy + nd.zw * 52.0;
             vec2 pa = q - n0, ba = n1 - n0;
             float hseg = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
-            float dn = length(pa - ba * hseg);
-            float fade = 1.0 - smoothstep(0.85, 1.0, hseg);
+            float dn = length(pa - ba * hseg), fade = 1.0 - smoothstep(0.85, 1.0, hseg);
             c = put(c, NEEDLE * 0.6, exp(-dn / 5.0) * fade * 0.35);
             c = put(c, NEEDLE, cov(dn - 2.6) * fade);
-            // the set speed (only sent at a standstill, to check the needle against the marks): a second needle in exactly
-            // the speed needle's place and shape at that speed
-            if (!right && u_set.x >= 0.0) {
-                vec2 m0 = u_ndX.xy - u_ndX.zw * 9.0, m1 = u_ndX.xy + u_ndX.zw * 52.0;
-                pa = q - m0; ba = m1 - m0;
-                hseg = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
-                float ds = length(pa - ba * hseg), sf = 1.0 - smoothstep(0.85, 1.0, hseg);
-                c = put(c, NEEDLE * 0.6, exp(-ds / 5.0) * sf * 0.35);
-                c = put(c, NEEDLE, cov(ds - 2.6) * sf);
-            }
-        } else {
-            float across = abs(s - sv);
-            float reach = smoothstep(-12.0, -6.0, sd) * (1.0 - smoothstep(48.0, 56.0, sd));
-            c = put(c, NEEDLE * 0.6, exp(-across / 5.0) * reach * 0.35);
-            c = put(c, NEEDLE, cov(across - 2.6) * reach);
         }
     }
 
@@ -2090,13 +2028,13 @@ void main() {
     vec2 dp = q - u_dial.xy;
     float r = length(dp);
     float ang = degrees(atan(dp.y, dp.x));
-    float a0 = u_dialAng.x, a1 = u_dialAng.y;
+    float a0 = u_ang.x, a1 = u_ang.y;
     float df = (ang - a1) / (a0 - a1);          // 0 empty .. 1 full
     float arcLen = radians(abs(a0 - a1)) * u_dial.z;
     if (df > -0.03 && df < 1.03 && abs(r - u_dial.z) < 40.0) {
         float inArc = smoothstep(-0.02, 0.0, df) * (1.0 - smoothstep(1.0, 1.02, df));
         c = put(c, df < 0.12 ? RED : WHITE, cov(abs(r - u_dial.z) - 1.5) * inArc);
-        float dv = right ? u_soc : u_fuel;
+        float dv = right ? u_val.w : u_val.z;
         if (dv >= 0.0) {
             float mk = cov(abs(df - dv) * arcLen - 3.0) * cov(abs(r - u_dial.z + 12.0) - 12.0);
             c = put(c, right ? NEEDLE : RED, mk);
@@ -2121,7 +2059,7 @@ void main() {
         }
     }
     // the bottom line, on from the scale's bottom end towards the middle
-    vec2 b0 = u_path[0];
+    vec2 b0 = u_ends.xy;
     if (q.x >= b0.x && q.x <= u_line.w) {
         float fade = 1.0 - smoothstep(u_line.w - 90.0, u_line.w, q.x);
         float a = cov(abs(q.y - b0.y) - 1.2) * fade;
@@ -2141,23 +2079,23 @@ void main() {
     }
 
     float alpha = 1.0;
-    if (u_hole.z > 0.0 && u_holeChev > 0.0) {
+    if (u_hole.z > 0.0 && u_hole2.z > 0.0) {
         // between the chevron edges (inner < 0, either side: q is mirrored) and inside the rect, fading at both
-        float F = u_holeChev;
+        float F = u_hole2.z;
         vec2 lo = p - u_hole.xy, hi = u_hole.xy + u_hole.zw - p;
         // faded at the sides, a crisp top and bottom (flush with the grey panels' top and bottom)
         float outRect = max(1.0 - smoothstep(0.0, F, min(lo.x, hi.x)), 1.0 - smoothstep(0.0, 1.5, min(lo.y, hi.y)));
         float inPanel = smoothstep(-F, 0.0, inner);
         alpha = max(max(outRect, inPanel), ink);
-    } else if (u_hole.z > 0.0 && u_oval > 0.0) {
+    } else if (u_hole.z > 0.0 && u_hole2.y > 0.0) {
         vec2 hs = u_hole.zw * 0.5;
         vec2 e = (p - (u_hole.xy + hs)) / hs;
         float ed = (length(e) - 1.0) * min(hs.x, hs.y);
-        alpha = smoothstep(-u_oval, 0.0, ed);
+        alpha = smoothstep(-u_hole2.y, 0.0, ed);
     } else if (u_hole.z > 0.0) {
         vec2 hs = u_hole.zw * 0.5;
-        vec2 hq = abs(p - (u_hole.xy + hs)) - (hs - vec2(u_holeR));
-        float hd = length(max(hq, 0.0)) + min(max(hq.x, hq.y), 0.0) - u_holeR;
+        vec2 hq = abs(p - (u_hole.xy + hs)) - (hs - vec2(u_hole2.x));
+        float hd = length(max(hq, 0.0)) + min(max(hq.x, hq.y), 0.0) - u_hole2.x;
         alpha = clamp(hd + 0.5, 0.0, 1.0);
     }
     gl_FragColor = vec4(c, alpha);

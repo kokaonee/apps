@@ -4,6 +4,7 @@ Newest first. Dates are when the build was pushed.
 
 ## Dec 4 2026
 
+- **Cluster Themes 0.19.53:** Live Cockpit's shader cut back to what the car held in 0.19.36: 47 uniform vectors instead of 130 (the cluster restarted as soon as the layout showed, also with 0.19.52), less loop work than 0.19.36. The line is sent as its 6 corners, the numbered marks' lines packed two points a float, the needles worked out in the app. Looks the same.
 - **Cluster Themes 0.19.52:** Live Cockpit much lighter on the cluster's GPU: the numbered marks' and the needles' exact points on the line are worked out once / per value in the app instead of for every pixel every frame (0.19.49 had the cluster crash in the car); the marks are only drawn near the line. Looks the same.
 
 ## Dec 3 2026
