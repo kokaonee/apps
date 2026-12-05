@@ -4,6 +4,7 @@ Newest first. Dates are when the build was pushed.
 
 ## Dec 5 2026
 
+- **Cluster Themes 0.19.56:** the cluster restarts with Live Cockpit found: its proportional text (the °C values, the bottom strip) laid each value out per pixel, nine layers of it were too much for the cluster (test layouts: only the scale held, everything but the scale restarted it). Now the app lays proportional text out and the shader only picks the glyph (atextp); plain atext is 0.19.35's again. Looks the same.
 - **Cluster Themes 0.19.55:** KOMBI guard: when the cluster goes away twice within 8 s of a layout showing, that layout is no longer shown (BMW's own cluster instead, remembered across restarts) until a layout is picked again; the app showing it again and again had left the cluster black.
 - **Cluster Themes 0.19.54 (test):** three temporary layouts to find what restarts the cluster with Live Cockpit in the car (logs: the panel goes "display service not available" 1.5-2.5 s after showing, since 0.19.51; 0.19.36 ran all day): "LC Test: nur Skala" (only the scale layer), "LC Test: ohne Skala" (everything but it), "LC Test: alte Skala" (0.19.35's scale shader with today's rest).
 

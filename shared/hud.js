@@ -1368,6 +1368,23 @@ class HudApp {
         return codes;
     }
 
+    /** Proportional text (atextp): up to 8 glyphs laid out here, each its atlas code, start and width in cells. */
+    _atlasProp(x, s) {
+        const a = x.atlas, w = x.w, text = String(s).slice(0, Math.min(8, x.cells));
+        const gc = [], gx = [], ga = [];
+        const codes = text.split('').map((ch) => { const k = a.chars.indexOf(ch); return k < 0 ? a.chars.indexOf(' ') : k; });
+        const advs = codes.map((k) => (k >= 0 ? x.adv[k] || 0 : 0));
+        let pos = (w.align === 'right' ? 1 : w.align === 'center' ? 0.5 : 0) * (x.cells - advs.reduce((p, v) => p + v, 0));
+        for (let i = 0; i < 8; i++) {
+            const k = i < codes.length ? codes[i] : -1, av = i < codes.length ? advs[i] : 0;
+            gc.push(k >= 0 && av > 0 ? k : -1); gx.push(Math.round(pos * 1000) / 1000); ga.push(Math.round(av * 1000) / 1000);
+            pos += av;
+        }
+        x.c.uniform(x.ref, 'u_gc', gc, { type: 'vec4' });
+        x.c.uniform(x.ref, 'u_gx', gx, { type: 'vec4' });
+        x.c.uniform(x.ref, 'u_ga', ga, { type: 'vec4' });
+    }
+
     _guard(what, fn) {
         try { fn(); } catch (e) { this.log.error('hud ' + what + ': ' + (e && e.stack || e)); }
     }
@@ -2439,7 +2456,7 @@ class HudApp {
             c = this._clientAt(this._connOf(w));
             const base = { target: this.target, klass: w.class || 'content', z: w.z || 0, x: w.x, y: w.y, w: w.w, h: w.h };
             if (IMAGE_TYPES[w.type]) ref = c.image(Object.assign({ iw: w.w, ih: w.h }, w.type === 'nav' ? this._navImage(w) : null, base));
-            else ref = c.effect(Object.assign({ fs: w.type === 'swatch' ? calibration.SWATCH : shaders[w.type] }, base));
+            else ref = c.effect(Object.assign({ fs: w.type === 'swatch' ? calibration.SWATCH : w.type === 'atext' && w.prop ? shaders.atextp : shaders[w.type] }, base));
             if (!ref) { this.log.warn('widget "' + w.id + '": layer refused'); return; }
             this.placed.push({ c, ref, x: w.x, y: w.y, w: w.w, h: w.h });
         }
@@ -2454,8 +2471,8 @@ class HudApp {
             c.uniform(ref, 'u_cells', [x.cells]);
             c.uniform(ref, 'u_grid', [a.cols, a.rows]);
             c.uniform(ref, 'u_color', rgba(color(t, w.color || 'fg')));
-            c.uniform(ref, 'u_text', this._atlasCodes(x, ''), { type: 'vec4' });
-            if (w.prop) {      // proportional: each glyph its own advance (a "." narrow), see the atext shader
+            if (!w.prop) c.uniform(ref, 'u_text', this._atlasCodes(x, ''), { type: 'vec4' });
+            if (w.prop) {      // proportional: each glyph its own advance (a "." narrow), laid out here (_atlasProp, atextp)
                 // digits keep one width (tabular, the value doesn't jiggle) but only their ink + 2 px, the rest their ink + 3 px
                 const g = textRaster.loadFont(w.font).metrics.glyphs, adv = [];
                 const ink = (ch) => (g[ch] && g[ch].w ? g[ch].w - 4 : 0);
@@ -2465,9 +2482,8 @@ class HudApp {
                     const px = ch === undefined ? 0 : ch === ' ' ? (g[ch] ? g[ch].advance : 6) : ch >= '0' && ch <= '9' ? dig + 2 : ink(ch) + 3;
                     adv.push(Math.min(1, px / a.cellW));
                 }
-                c.uniform(ref, 'u_prop', [1]);
-                c.uniform(ref, 'u_align', [w.align === 'right' ? 1 : w.align === 'center' ? 0.5 : 0]);
-                c.uniform(ref, 'u_adv', adv, { type: 'vec4' });
+                x.adv = adv;
+                this._atlasProp(x, '');
             }
             if (w.w !== x.cells * a.cellW || w.h !== a.cellH) {
                 this.log.info('widget "' + w.id + '": ' + x.cells + ' cells of ' + (w.w / x.cells).toFixed(1) + 'x' + w.h +
@@ -3160,7 +3176,8 @@ class HudApp {
             if (force || rk !== x.role) { x.role = rk; x.c.uniform(x.ref, 'u_color', rgba(color(this.theme, role))); }
             if (!force && s === x.last) return;
             x.last = s; x.lastPaint = now;
-            x.c.uniform(x.ref, 'u_text', this._atlasCodes(x, s), { type: 'vec4' });
+            if (w.prop) this._atlasProp(x, s);
+            else x.c.uniform(x.ref, 'u_text', this._atlasCodes(x, s), { type: 'vec4' });
         } else if (w.type === 'nav') this._navUpdate(x, now, force);
         else if (w.type === 'garland') this._garlandTick(x, now);
         else if (w.type === 'text') {

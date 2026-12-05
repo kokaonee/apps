@@ -922,12 +922,6 @@ uniform vec4 u_text[8];
 uniform float u_cells;
 uniform vec2 u_grid;
 uniform vec4 u_color;
-// proportional (u_prop 1): each glyph takes its own advance u_adv (cell widths, by atlas code; its cell's middle part,
-// the glyph is centred in it), laid out from the left, centre or right (u_align 0, 0.5, 1); a "." no longer spreads
-// "7.4" over three full cells. 0: equal cells (the default).
-uniform float u_prop;
-uniform float u_align;
-uniform vec4 u_adv[16];
 
 float code(float cell) {
     float slot = floor(cell / 4.0), lane = cell - slot * 4.0;
@@ -936,28 +930,42 @@ float code(float cell) {
     return lane < 0.5 ? v.x : lane < 1.5 ? v.y : lane < 2.5 ? v.z : v.w;
 }
 
-float adv(float c) {
-    if (c < 0.0) return 0.0;
-    float slot = floor(c / 4.0), lane = c - slot * 4.0;
-    vec4 v = u_adv[0];
-    for (int i = 1; i < 16; i++) if (float(i) == slot) v = u_adv[i];
-    return lane < 0.5 ? v.x : lane < 1.5 ? v.y : lane < 2.5 ? v.z : v.w;
+void main() {
+    float x = v_uv.x * u_cells;
+    float c = code(floor(x));
+    float col = mod(c, u_grid.x), row = floor(c / u_grid.x);
+    vec2 uv = vec2((col + fract(x)) / u_grid.x, (row + v_uv.y) / u_grid.y);
+    float ink = c < 0.0 ? 0.0 : texture2D(u_font, uv).r;
+    gl_FragColor = vec4(u_color.rgb, u_color.a * ink);
+}
+`;
+
+// Proportional atlas text (prop: true): the app lays the glyphs out (hud.js _atlasProp) and sends, for up to 8 glyphs,
+// the atlas code, where it starts and how wide it is (in cells); the shader only finds the glyph under the pixel (8
+// compares). Dec 5 2026: the first proportional shader laid the text out per pixel (two 32-step loops calling 8- and
+// 16-step lookups) and with nine such layers Live Cockpit restarted the KOMBI.
+const ATEXTP = `precision highp float;
+varying vec2 v_uv;
+uniform sampler2D u_font;
+uniform float u_cells;
+uniform vec2 u_grid;
+uniform vec4 u_color;
+uniform vec4 u_gc[2];      // atlas code of glyph 0..7 (< 0: none)
+uniform vec4 u_gx[2];      // where it starts (cells from the left)
+uniform vec4 u_ga[2];      // its width (cells)
+
+void hit(float x, float cc, float gx, float ga, inout float c, inout float fx) {
+    if (cc >= 0.0 && x >= gx && x < gx + ga) { c = cc; fx = 0.5 + (x - gx - 0.5 * ga); }
 }
 
 void main() {
     float x = v_uv.x * u_cells;
     float c = -1.0, fx = 0.0;
-    if (u_prop > 0.5) {
-        float tot = 0.0;
-        for (int i = 0; i < 32; i++) { if (float(i) >= u_cells) break; tot += adv(code(float(i))); }
-        float pos = u_align * (u_cells - tot);
-        for (int i = 0; i < 32; i++) {
-            if (float(i) >= u_cells) break;
-            float ci = code(float(i)), a = adv(ci);
-            if (a > 0.0 && x >= pos && x < pos + a) { c = ci; fx = 0.5 + (x - pos - 0.5 * a); }
-            pos += a;
-        }
-    } else { c = code(floor(x)); fx = fract(x); }
+    for (int i = 0; i < 2; i++) {
+        vec4 cc = u_gc[i], gx = u_gx[i], ga = u_ga[i];
+        hit(x, cc.x, gx.x, ga.x, c, fx); hit(x, cc.y, gx.y, ga.y, c, fx);
+        hit(x, cc.z, gx.z, ga.z, c, fx); hit(x, cc.w, gx.w, ga.w, c, fx);
+    }
     float col = mod(c, u_grid.x), row = floor(c / u_grid.x);
     vec2 uv = vec2((col + fx) / u_grid.x, (row + v_uv.y) / u_grid.y);
     float ink = c < 0.0 ? 0.0 : texture2D(u_font, uv).r;
@@ -2356,4 +2364,4 @@ void main() {
 }
 `;
 
-module.exports = { shiftbar: SHIFTBAR, arc: ARC, revbar: REVBAR, lights: LIGHTS, fill: FILL, box: BOX, grid: GRID, segbar: SEGBAR, mdash: MDASH, mtach: MTACH, sdash: SDASH, boxes: BOXES, atext: ATEXT, meter: METER, gmeter: GMETER, revarc: REVARC, tiles: TILES, ribbon: RIBBON, deco: DECO, mview: MVIEW, vdash: VDASH, lcp: LCP, lcp36: LCP36 };
+module.exports = { shiftbar: SHIFTBAR, arc: ARC, revbar: REVBAR, lights: LIGHTS, fill: FILL, box: BOX, grid: GRID, segbar: SEGBAR, mdash: MDASH, mtach: MTACH, sdash: SDASH, boxes: BOXES, atext: ATEXT, atextp: ATEXTP, meter: METER, gmeter: GMETER, revarc: REVARC, tiles: TILES, ribbon: RIBBON, deco: DECO, mview: MVIEW, vdash: VDASH, lcp: LCP, lcp36: LCP36 };
