@@ -728,9 +728,9 @@ class HudApp {
         const j = JSON.stringify(shown) + ' ' + ids.join(' ');
         this.needsBoost = /boost/.test(j);
         this.needsIntake = /intake/.test(j);
-        this.needsHv = /hvSoc/.test(j) || shown.some((w) => w.type === 'lcp');
-        this.needsGear = /gearT/.test(j) || shown.some((w) => w.type === 'lcp' && w.bar);
-        this.needsCons = /\{\{cons/.test(j) || shown.some((w) => w.type === 'lcp' && w.bar2);
+        this.needsHv = /hvSoc/.test(j) || shown.some((w) => (w.type === 'lcp' || w.type === 'lcp36'));
+        this.needsGear = /gearT/.test(j) || shown.some((w) => (w.type === 'lcp' || w.type === 'lcp36') && w.bar);
+        this.needsCons = /\{\{cons/.test(j) || shown.some((w) => (w.type === 'lcp' || w.type === 'lcp36') && w.bar2);
         this.needsFuel = /fuel/i.test(j);
     }
     /** A sensor's value now, as its slot shows it ('--' without one). */
@@ -2466,6 +2466,8 @@ class HudApp {
             c.uniform(ref, 'u_road', w.road ? [w.road[0], w.road[1], 0, 1] : [0, 1, 0, 0]);
         } else if (w.type === 'lcp') {
             this._lcpSetup(c, ref, w);
+        } else if (w.type === 'lcp36') {
+            this._lcp36Setup(c, ref, w);
         } else if (w.type === 'mview' || w.type === 'lcp') {
             // the left scale's line: the points where its pieces meet (layer px), each piece straight or an arc ("arcs":
             // [centre x, y, radius, sweep radians], radius 0 = straight), and the arc length at each point (the shader
@@ -2816,6 +2818,49 @@ class HudApp {
         if (!h) return [0, 0, 0, 0];
         const inset = isNum(w.holeInset) ? w.holeInset : 6;
         return [h[0] + inset - w.x, h[1] + inset - w.y, Math.max(0, h[2] - 2 * inset), Math.max(0, h[3] - 2 * inset)];
+    }
+
+    /** TEST: 0.19.35's lcp uniforms (shaders.js lcp36), exactly as then. */
+    _lcp36Setup(c, ref, w) {
+        const path = w.path.slice(0, 16), pts = [], arc = [], cum = [];
+        let acc = 0;
+        path.forEach((pt, i) => {
+            if (i) {
+                const g = (w.arcs || [])[i - 1];
+                acc += g && g[2] ? Math.abs(g[2] * g[3]) : Math.hypot(pt[0] - path[i - 1][0], pt[1] - path[i - 1][1]);
+            }
+            const g = (w.arcs || [])[i];
+            pts.push(pt[0] - w.x, pt[1] - w.y); cum.push(acc);
+            arc.push(g && g[2] ? g[0] - w.x : 0, g && g[2] ? g[1] - w.y : 0, g && g[2] ? g[2] : 0, g && g[2] ? g[3] : 0);
+        });
+        while (pts.length < 32) pts.push(0);
+        while (arc.length < 64) arc.push(0);
+        while (cum.length < 16) cum.push(0);
+        c.uniform(ref, 'u_size', [w.w, w.h]);
+        c.uniform(ref, 'u_path', pts, { type: 'vec2' });
+        c.uniform(ref, 'u_arc', arc, { type: 'vec4' });
+        c.uniform(ref, 'u_cum', cum, { type: 'float' });
+        c.uniform(ref, 'u_n', [path.length]);
+        c.uniform(ref, 'u_scale', [w.scale[0], w.scale[1], 0, acc]);
+        const us = this.setting('units') === 'us';
+        c.uniform(ref, 'u_ticks', us ? [10, 2, 8, 2] : [11, 3, 8, 2]);
+        const [redFrom] = this._redMarks(MVIEW_RPM);
+        c.uniform(ref, 'u_redFrom', [redFrom]);
+        const lr = w.lineR || [0, 0, 0], tr = w.tray, br = w.bar;
+        c.uniform(ref, 'u_lineR', [lr[0] - w.x, lr[1] - w.x, lr[2] - w.y, 0]);
+        c.uniform(ref, 'u_tray', tr ? [tr[0] - w.x, tr[1] - w.x, tr[2] - w.y, tr[3]] : [0, 0, 0, 0]);
+        c.uniform(ref, 'u_bar', br ? [br[0], br[1], br[2] - w.y, br[3] - w.y] : [0, 0, 0, 0]);
+        c.uniform(ref, 'u_bar2', w.bar2 ? [w.bar2[0], w.bar2[1]] : [0, 0]);
+        c.uniform(ref, 'u_holeChev', [isNum(w.holeChevron) ? w.holeChevron : 0]);
+        c.uniform(ref, 'u_dial', [w.dial[0] - w.x, w.dial[1] - w.y, w.dial[2], 0]);
+        c.uniform(ref, 'u_dialAng', w.dialAng);
+        c.uniform(ref, 'u_line', [w.line[0] - w.x, w.line[1] - w.x, w.line[2] - w.y, w.line[3] - w.x]);
+        c.uniform(ref, 'u_hole', this._hole(w));
+        c.uniform(ref, 'u_holeR', [this._holeRadius(w)]);
+        const pn = w.panel;
+        c.uniform(ref, 'u_panel', pn ? [pn[0][0] - w.x, pn[0][1] - w.y, pn[1][0] - w.x, pn[1][1] - w.y] : [0, 0, 0, 1]);
+        c.uniform(ref, 'u_panelB', pn ? [pn[2][0] - w.x, pn[2][1] - w.y, pn[3], 0] : [0, 2, 0, 0]);
+        c.uniform(ref, 'u_oval', [isNum(w.holeOval) ? w.holeOval : 0]);
     }
 
     /** Live Cockpit's layer uniforms (shaders.js lcp; packed tight, see there). */
@@ -3297,7 +3342,7 @@ class HudApp {
             x.c.uniform(x.ref, 'u_rpm', [vals[1]]);
             x.c.uniform(x.ref, 'u_fuel', [vals[2]]);
             x.c.uniform(x.ref, 'u_oil', [vals[3]]);
-        } else if (w.type === 'lcp') {
+        } else if (w.type === 'lcp' || w.type === 'lcp36') {
             const us = this.setting('units') === 'us';
             const sp = this._raw('speed'), rpm = this._raw('rpm'), fuel = this._raw('fuel'), soc = this._raw('hvSoc');
             const oil = this._raw('oil'), gt = this._raw('gearT'), cool = this._raw('coolant'), cons = this._raw('cons');
@@ -3317,6 +3362,15 @@ class HudApp {
             const key = vals.join('|');
             if (!force && key === x.last) return;
             x.last = key;
+            if (w.type === 'lcp36') {   // TEST: 0.19.35's uniforms
+                x.c.uniform(x.ref, 'u_speed', [vals[0]]);
+                x.c.uniform(x.ref, 'u_rpm', [vals[1]]);
+                x.c.uniform(x.ref, 'u_fuel', [vals[2]]);
+                x.c.uniform(x.ref, 'u_soc', [vals[3]]);
+                x.c.uniform(x.ref, 'u_barV', vals.slice(4, 6).concat([vals[6] ? 1 : 0, vals[7] ? 1 : 0]));
+                x.c.uniform(x.ref, 'u_barV2', vals.slice(8, 10).concat([vals[10] ? 1 : 0, vals[11] ? 1 : 0]));
+                return;
+            }
             x.c.uniform(x.ref, 'u_val', vals.slice(0, 4));
             const geo = w._lcpGeo;
             if (geo) {   // the needles: point on the line and direction (along the traced mark at that value); arc lengths

@@ -2,6 +2,10 @@
 
 Newest first. Dates are when the build was pushed.
 
+## Dec 5 2026
+
+- **Cluster Themes 0.19.54 (test):** three temporary layouts to find what restarts the cluster with Live Cockpit in the car (logs: the panel goes "display service not available" 1.5-2.5 s after showing, since 0.19.51; 0.19.36 ran all day): "LC Test: nur Skala" (only the scale layer), "LC Test: ohne Skala" (everything but it), "LC Test: alte Skala" (0.19.35's scale shader with today's rest).
+
 ## Dec 4 2026
 
 - **Cluster Themes 0.19.53:** Live Cockpit's shader cut back to what the car held in 0.19.36: 47 uniform vectors instead of 130 (the cluster restarted as soon as the layout showed, also with 0.19.52), less loop work than 0.19.36. The line is sent as its 6 corners, the numbered marks' lines packed two points a float, the needles worked out in the app. Looks the same.

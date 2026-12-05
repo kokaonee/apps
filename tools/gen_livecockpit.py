@@ -432,3 +432,15 @@ with open(out, 'w') as f:
     json.dump(layout, f, indent=2, ensure_ascii=False)
     f.write('\n')
 print('wrote', out, len(widgets), 'widgets, scale', scale)
+
+# TEST layouts (Dec 5 2026, the KOMBI restarts as soon as Live Cockpit shows since 0.19.51): the same theme cut down, to
+# find the part that does it in the car. Remove once found.
+TESTS = [('livecockpit_t1', 'LC Test: nur Skala', lambda ws: [w for w in ws if w['type'] == 'lcp']),
+         ('livecockpit_t2', 'LC Test: ohne Skala', lambda ws: [w for w in ws if w['type'] != 'lcp']),
+         ('livecockpit_t3', 'LC Test: alte Skala', lambda ws: [dict(w, type='lcp36') if w['type'] == 'lcp' else w for w in ws])]
+for slug, name, pick in TESTS:
+    t = dict(layout, name=name, widgets=pick(widgets))
+    t['_about'] = 'TEST, cut from livecockpit.json by tools/gen_livecockpit.py.'
+    with open(os.path.join(LAYOUTS, slug + '.json'), 'w') as f:
+        json.dump(t, f, indent=2, ensure_ascii=False)
+        f.write('\n')
