@@ -650,6 +650,12 @@ class HudApp {
         this.diagAt = {};                // when each busy candidate (Engine, Sport2: boost rides on it) was last looked at
 
         this.slotsFile = path.join(ctx.dataDir || '.', 'slots.json');
+        // the KOMBI guard: a layout after which the cluster restarted twice within seconds of showing is not shown again
+        // (the app would show it again and again: the cluster stays black, Dec 5 2026) until it is picked again
+        this.kombiFile = path.join(ctx.dataDir || '.', 'kombi_guard.json');
+        this.kombiDrops = {};
+        this.kombiBad = null;
+        try { const k = JSON.parse(fs.readFileSync(this.kombiFile, 'utf8')); if (k && k.layout) this.kombiBad = k.layout; } catch (e) { /* none */ }
         this.slotPicks = {};             // { layout: { slot id: sensor id } }: the readout slots' picks (page.js Readouts)
         try { this.slotPicks = JSON.parse(fs.readFileSync(this.slotsFile, 'utf8')) || {}; } catch (e) { /* none yet */ }
         this.layoutSlots = [];           // the active layout's "slots"
@@ -683,6 +689,11 @@ class HudApp {
         ctx.settings.onChange((key) => {
             // a theme or layout picked anywhere (the page asks first, the kit's All settings list doesn't): no longer stepping aside
             if (['hudLayout', 'inComfort', 'inSport', 'inEco', 'inHybrid', 'inElectric', 'byMode'].indexOf(key) >= 0 && this.screen.yielded) this.screen.release();
+            if (['hudLayout', 'inComfort', 'inSport', 'inEco', 'inHybrid', 'inElectric', 'byMode'].indexOf(key) >= 0 && this.kombiBad) {
+                this.log.info('KOMBI guard: a layout picked again, "' + this.kombiBad + '" may show again');
+                this.kombiBad = null; this.kombiDrops = {};
+                try { fs.unlinkSync(this.kombiFile); } catch (e) { /* none */ }
+            }
             if (PLACE_KEYS.indexOf(key) >= 0) this._guard('place', () => this._place());
             else if (LIVE_KEYS.indexOf(key) >= 0) this.widgets.forEach((x) => { x.last = null; });
             else if (key === 'autoStart') { /* read by main.js at the next start only */ }
@@ -1053,6 +1064,7 @@ class HudApp {
             if (name !== this.target) return;
             this.targetState = { state, holder, reason };
             this.log.info('target ' + name + tag + ' ' + state + (holder ? ' (holder ' + holder + ')' : '') + (reason ? ': ' + reason : ''));
+            if (!ci) this._kombiGuard(state, holder, reason);
             this._statusSoon();
         });
         c.on('refused', (op, ref, reason) => {
@@ -1370,8 +1382,27 @@ class HudApp {
         if (this.screen && this.screen.yielded) return 'off';
         if (this.claimBy) return 'off';
         if (this.vstate.hold()) return 'off';           // the switch-off guard (_vehKeep keeps what is up at 8)
-        return this._chosenName();
+        const ch = this._chosenName();
+        if (this.kombiBad && ch === this.kombiBad) return 'off';   // the KOMBI guard
+        return ch;
     }
+    /** The KOMBI guard: the cluster gone ("display service not available") within 8 s of our layout showing, twice. */
+    _kombiGuard(state, holder, reason) {
+        const lay = this._chosenName();
+        if (!lay || lay === 'off') return;
+        if (state === 'shown' && holder === 'us') { this.kombiShown = { lay, at: Date.now() }; return; }
+        const s = this.kombiShown;
+        if (state !== 'unavailable' || !s || s.lay !== lay || Date.now() - s.at > 8000) return;
+        this.kombiShown = null;
+        this.kombiDrops[lay] = (this.kombiDrops[lay] || 0) + 1;
+        this.log.warn('KOMBI guard: the cluster went away ' + ((Date.now() - s.at) / 1000).toFixed(1) + ' s after "' + lay + '" showed (' + this.kombiDrops[lay] + ' of 2)');
+        if (this.kombiDrops[lay] < 2) return;
+        this.kombiBad = lay;
+        this.log.error('KOMBI guard: "' + lay + '" restarts the cluster, not showing it again until a layout is picked');
+        try { fs.writeFileSync(this.kombiFile, JSON.stringify({ layout: lay, at: new Date().toISOString() })); } catch (e) { /* best effort */ }
+        this._rebuild();
+    }
+
     /** The layout the driver picked for now, before anything that makes us step aside. */
     _chosenName() {
         if (this.setting('byMode') === true && this.drivePhev) {
