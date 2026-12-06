@@ -2,6 +2,10 @@
 
 Newest first. Dates are when the build was pushed.
 
+## Dec 6 2026
+
+- **Cluster Themes 0.19.58:** Live Cockpit's needle confirmed on the marks all the way round in the car; the set-speed test needle is gone again (LIM / CC with the set speed stays).
+
 ## Dec 5 2026
 
 - **Cluster Themes 0.19.57:** Live Cockpit runs stable in the car again. The needle lies on the numbered marks' lines (it ran beside the 30 mark in the corner); the test layouts are gone.

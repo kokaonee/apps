@@ -1807,7 +1807,7 @@ precision mediump float;
 #endif
 varying vec2 v_uv;
 // Packed tight (Dec 4 2026: at 130 uniform vectors the KOMBI restarted as soon as the layout showed; 0.19.36's 72
-// declared / 44 packed held): 47, all vec4.
+// declared / 44 packed held): 46, all vec4.
 // The left scale's line, layer px, from its bottom end to its top end: straight pieces with 6 round corners between them.
 uniform vec4 u_ca[6];      // corner i: arc centre x, y, radius, sweep (radians)
 uniform vec4 u_cb[6];      // its start point x, y and end point x, y
@@ -1816,9 +1816,8 @@ uniform vec4 u_ends;       // the line's bottom end x, y and top end x, y
 uniform vec4 u_skv[3];     // the arc lengths of the numbered marks (BMW's traced from a photo), 4 a row; values evenly between
 uniform vec4 u_mk[9];      // the numbered marks' thin lines, from and to point each packed in a float (hud.js lcpPk): speed's
                            // 2nd .. 2nd to last number (11) then the rev scale's 1 .. 7, 2 a row
-uniform vec4 u_ndS;        // the speed needle: point on the line, direction (unit); u_ndR the rev needle; u_ndX the set
-uniform vec4 u_ndR;        // speed's (standing with the limiter set; direction 0 = none). All worked out in hud.js.
-uniform vec4 u_ndX;
+uniform vec4 u_ndS;        // the speed needle: point on the line, direction (unit); u_ndR the rev needle (from hud.js)
+uniform vec4 u_ndR;
 uniform vec4 u_ticks;      // speed: numbered marks, steps per number; rpm: the same
 uniform vec4 u_val;        // speed 0..1, rpm 0..1, fuel 0..1, hybrid battery 0..1 (< 0: unknown, no mark)
 uniform vec4 u_misc;       // unused, redline 0..1 of the rev scale, numbered marks in u_skv, the chevron tip's rounding (px)
@@ -2018,11 +2017,9 @@ void main() {
             float ends2 = smoothstep(u_misc.y - 0.01, u_misc.y + 0.005, f);
             c = put(c, zc, cov(abs(sd + 5.5) - 2.0) * ends2 * 0.95);
         }
-        // the needle: an orange-red bar from just outside the line inwards along BMW's mark slant there, soft glow;
-        // standing with the limiter set, a second one at the set speed (to check the needle against the marks)
-        for (int ni = 0; ni < 2; ni++) {
-            vec4 nd = ni == 0 ? (right ? u_ndR : u_ndS) : u_ndX;
-            if (ni == 1 && (right || dot(nd.zw, nd.zw) < 0.25)) break;
+        // the needle: an orange-red bar from just outside the line inwards on its mark's axis there, soft glow
+        {
+            vec4 nd = right ? u_ndR : u_ndS;
             vec2 n0 = nd.xy - nd.zw * 9.0, n1 = nd.xy + nd.zw * 52.0;
             vec2 pa = q - n0, ba = n1 - n0;
             float hseg = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
