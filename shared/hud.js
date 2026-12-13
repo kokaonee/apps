@@ -2853,6 +2853,25 @@ class HudApp {
             }
             c.bind(ref, u, a.ref);
         });
+        // the corner dial's lines and its red reserve (both sides: the battery's is the fuel dial mirrored)
+        if (file.dialBox) {
+            const [, , dw, dh] = file.dialBox;
+            [['u_dialArt', 'dial'], ['u_dialRed', 'dialRed']].forEach(([u, k]) => {
+                const key = ci + ':art:' + w.art + ':' + k;
+                let a = this.atlases.get(key);
+                if (!a) {
+                    const buf = zlib.inflateSync(Buffer.from(file[k] || '', 'base64'));
+                    if (buf.length !== dw * dh) return;
+                    const aref = c.asset({ target: this.target, format: 'r8', w: dw, h: dh, sampling: 'bilinear' });
+                    if (!aref) return;
+                    c.pixels(aref, null, buf);
+                    a = { ref: aref, bytes: dw * dh * 2 };
+                    this.atlases.set(key, a);
+                }
+                c.bind(ref, u, a.ref);
+            });
+            c.uniform(ref, 'u_dialBox', [file.dialBox[0] - w.x, file.dialBox[1] - w.y, dw, dh]);
+        } else c.uniform(ref, 'u_dialBox', [0, 0, 0, 0]);
         return file.box;
     }
 
@@ -2895,7 +2914,6 @@ class HudApp {
         const hq = (t) => (t - LCP_TEMP[0]) / (LCP_TEMP[1] - LCP_TEMP[0]);
         c.uniform(ref, 'u_heat', w.heat === false ? [0, 0, 0, 0] : [1, 1, 1, 0]);
         c.uniform(ref, 'u_ang', [w.dialAng[0], w.dialAng[1], hq(LCP_COLD), hq(LCP_WARM)]);
-        c.uniform(ref, 'u_dial', [w.dial[0] - w.x, w.dial[1] - w.y, w.dial[2], 0]);
         c.uniform(ref, 'u_line', [w.line[0] - w.x, w.line[1] - w.x, w.line[2] - w.y, w.line[3] - w.x]);
         c.uniform(ref, 'u_hole', this._hole(w));
         c.uniform(ref, 'u_hole2', [this._holeRadius(w), isNum(w.holeOval) ? w.holeOval : 0, isNum(w.holeChevron) ? w.holeChevron : 0, w.w]);
@@ -3352,6 +3370,11 @@ class HudApp {
                 x.c.uniform(x.ref, 'u_ndR', nR.slice(0, 4));
                 const b2 = w.bar2 || [0, 0];
                 x.c.uniform(x.ref, 'u_b2sv', [b2[0], b2[1], nS[4], nR[4]]);
+                // the corner dials' needles (fuel, battery): from the dial's table, none while unknown
+                const dl = Array.isArray(w.dialNeedle) ? w.dialNeedle : [];
+                const dn = (v) => (isNum(v) && v >= 0 && dl.length > 1 ? lcpNeedle(dl.map((e) => e.concat([0])), v).slice(0, 4) : [0, 0, 0, 0]);
+                x.c.uniform(x.ref, 'u_dnL', dn(vals[2]));
+                x.c.uniform(x.ref, 'u_dnR', dn(vals[3]));
             }
             x.c.uniform(x.ref, 'u_barV', vals.slice(4, 8));
             x.c.uniform(x.ref, 'u_barV2', vals.slice(8, 12));

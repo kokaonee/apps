@@ -4,6 +4,7 @@ Newest first. Dates are when the build was pushed.
 
 ## Dec 14 2026
 
+- **Cluster Themes 0.19.60:** Live Cockpit's corner dials as BMW's M view too (M5 photo): fuel on the left, the hybrid battery mirrored on the right; the dial's line as BMW's with its outer line, notches at full and half with soft lines to the numbers, small marks at a quarter and three quarters, a red reserve at the bottom, and the value as a red bar running in from the line; numbers in the scale's font where BMW's are.
 - **Cluster Themes 0.19.59:** Live Cockpit becomes BMW's M view (after an M5 press photo): the line follows BMW's curve exactly (traced from the photo, smooth, no more kinks where arcs met), thin and crisp with a dim outer line; short square marks, a small notch at each number with a soft line fading towards it; black inside (no grey panels); a red needle with a fine red dot glow; three slashes and a bar at the end of the speed and gear lines. The lines and marks are drawn once as images (hud/scales) the shader reads: less work for the cluster's GPU than before.
 
 ## Dec 6 2026

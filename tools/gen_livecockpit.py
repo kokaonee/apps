@@ -304,6 +304,28 @@ ART = {}
 for name, (n, steps) in (('kmh', (11, 3)), ('mph', (10, 2)), ('rpm', (8, 2))):
     cv = art.Canvas(ART_BOX); art.draw_scale(cv, EXACT, *_marks(n, steps)); ART[name] = art.pack(cv.r8())
 cv = art.Canvas(ART_BOX); art.draw_scale(cv, EXACT, [], [], band=True); ART['band'] = art.pack(cv.r8())
+# the corner dial (fuel; the battery mirrored), BMW's M view: its line from the bottom (empty) up to the top end (full),
+# a short level piece on at the bottom for the reserve (red); notches at 1 (the top end) and 1/2 with soft lines to
+# their numbers, small marks at 1/4 and 3/4
+_dial = json.load(open(os.path.join(HERE, 'ref', 'lc_m5_dial.json')))['points'][::-1]
+DIAL = art.Path([[150.0, _dial[0][1] + 0.6]] + _dial)
+DIAL_LABELS = {'1': (66, 470), '1/2': (102, 543), '0': (157, 597)}          # their centres (photo)
+_dq = [DIAL.s_of(118, 637.5), DIAL.s_of(88, 624), DIAL.s_of(45, 573), DIAL.s_of(14, 510), DIAL.total]   # 0, 1/4 .. 1
+
+
+def dial_s(f):
+    x = min(max(f, 0), 1) * 4; i = min(int(x), 3)
+    return _dq[i] + (_dq[i + 1] - _dq[i]) * (x - i)
+
+
+DIAL_BOX = [0, 436, 200, 214]
+cv = art.Canvas(DIAL_BOX)
+art.draw_dial(cv, DIAL, [(dial_s(0.5), (DIAL_LABELS['1/2'][0] - 30, DIAL_LABELS['1/2'][1] + 10)),
+                         (dial_s(1.0), (DIAL_LABELS['1'][0] - 10, DIAL_LABELS['1'][1] - 12))], [dial_s(0.25), dial_s(0.75)], _dq[0])
+ART['dial'] = art.pack(cv.r8())
+cv = art.Canvas(DIAL_BOX); art.draw_dial(cv, DIAL, [], [], _dq[0], red=True); ART['dialRed'] = art.pack(cv.r8())
+ART['dialBox'] = DIAL_BOX
+DIAL_LUT = [art.dial_needle(DIAL, dial_s(j / 40)) for j in range(41)]
 NEEDLE_LUT = []
 for j in range(241):
     f = j / 240; s = scale_s(f); (x, y), _ = at(s); tv = tick_vec(f)
@@ -337,7 +359,7 @@ widgets = [{
     'panel': PANEL[:3] + [0],
     # the scale art (lines, marks: hud/scales/livecockpit.json), the marks' table on the shader's approximation (glow,
     # trail, rev band) and the needles' axis per 1/240 of the scale (hud.js lcpNeedle)
-    'art': 'livecockpit', 'scaleTable': SCALE_TABLE_A, 'needle': NEEDLE_LUT,
+    'art': 'livecockpit', 'scaleTable': SCALE_TABLE_A, 'needle': NEEDLE_LUT, 'dialNeedle': DIAL_LUT,
     # the map window: the whole middle between the panels' chevron edges, faded at the edges (BMW's own map view)
     'hole': [500, HOLE_T, 920, HOLE_B - HOLE_T], 'holeWhen': 'mapUp', 'holeInset': 0, 'holeChevron': 45, 'panelRound': PANEL_ROUND,
 }]
@@ -446,14 +468,18 @@ widgets += [T('cons_avg_sym', round(ax), round(mid) - 30, 24, 32, 'Ø', 'k_lab',
             A('cons_avg', round(ax) + 26, round(mid) - 30, 4, '{{consAvg}}', 'k_lab', DIG, align='left', conn=2, prop=True),
             T('cons_avg_u', round(ax), round(mid) + 4, 150, 29, '{{u:cons}}', 's_unit', 'dim', 'left')]
 
-# the corner dials: fuel (as M view) and the hybrid battery in the oil dial's place
+# the corner dials (BMW's M view, the lines in the scale art): fuel on the left, the hybrid battery mirrored on the right;
+# their numbers where BMW's are (centres measured on the M5 photo)
 for w in mv['widgets']:
-    if w['id'] in ('fuel0', 'fuel1', 'fuel2', 'fuel_icon'):
+    if w['id'] == 'fuel_icon':
         widgets.append(w)
 oil = {w['id']: w for w in mv['widgets']}
-for i, t in enumerate(('100', '50', '0')):
-    w = dict(oil['oil%d' % i]); w['id'] = 'soc%d' % i; w['text'] = t
-    widgets.append(w)
+for i, (t, tb) in enumerate((('1', '100'), ('1/2', '50'), ('0', '0'))):
+    cx, cy = DIAL_LABELS[t]
+    widgets.append(dict(id='fuel%d' % i, type='text', z=5, x=int(round(cx - 40)), y=int(round(cy - 13)), w=80, h=27, text=t,
+                        font='l_scale', color='fg', align='center'))
+    widgets.append(dict(id='soc%d' % i, type='text', z=5, x=int(round(W - cx - 45)), y=int(round(cy - 13)), w=90, h=27, text=tb,
+                        font='l_scale', color='fg', align='center'))
 widgets.append(dict(oil['oil_icon'], id='soc_icon', icon='battery', x=1872, y=604, w=36, h=30))
 widgets += [A('soc_val', 1882, 408, 3, '{{hvSoc}}', 'k_lab', DIG, conn=2, prop=True), T('soc_unit', 1886, 408, 24, 32, '%', 'k_lab', align='left')]
 

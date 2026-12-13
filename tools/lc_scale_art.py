@@ -16,7 +16,10 @@ class Path:
     def __init__(self, pts):
         P = np.asarray(pts, float)
         keep = np.r_[True, np.linalg.norm(np.diff(P, axis=0), axis=1) > 1e-6]
-        self.P = P[keep]
+        P = P[keep]
+        c = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]
+        u = np.r_[np.arange(0, c[-1], 0.5), c[-1]]          # every 0.5 px (the drawing looks up the nearest point)
+        self.P = np.c_[np.interp(u, c, P[:, 0]), np.interp(u, c, P[:, 1])]
         self.cum = np.r_[0, np.cumsum(np.linalg.norm(np.diff(self.P, axis=0), axis=1))]
         self.total = float(self.cum[-1])
         T = np.gradient(self.P, axis=0)
@@ -151,3 +154,38 @@ def needle_axis(path, s, end):
     dx, dy = dx / L, dy / L
     back = TENT_DEPTH / max(dx * nx + dy * ny, 0.3)
     return (tip[0] - dx * back, tip[1] - dy * back), (dx, dy)
+
+
+# BMW's M view corner dial (fuel; the hybrid battery mirrored): measured on the M5 photo (Dec 14 2026)
+DIAL_DIR = (0.97, -0.24)        # the soft lines and the needle run right and a little up, as BMW's
+DIAL_BAR = (12.0, 46.0)         # the needle: from this far in, this long
+
+
+def draw_dial(cv, path, marks, minor, red_to, red=False):
+    """path from the dial's bottom end (s 0, empty) up to its top end (full); marks: [(s, end or None)] notched with a
+    soft line; minor: [s]; red_to: the reserve's end (s). red: draw only the reserve (the red texture)."""
+    if red:
+        cv.along(path.cut(red_to), 0.0, LINE_HW + 0.3, 1.0)
+        return
+    rest = Path(path.P[np.searchsorted(path.cum, red_to):])
+    cv.along(rest, 0.0, LINE_HW, 1.0)
+    cv.along(path, OUTER_SD, OUTER_HW, OUTER_BR)
+    for s in minor:
+        (x, y), (nx, ny), _ = path.at(s)
+        cv.seg((x + nx * MINOR_IN, y + ny * MINOR_IN), (x + nx * MINOR_LEN, y + ny * MINOR_LEN), MINOR_HW, MINOR_BR)
+    for s, end in marks:
+        s = min(s, path.total - TENT_HALF)
+        (x, y), (nx, ny), (tx, ty) = path.at(s)
+        tip = (x + nx * TENT_DEPTH, y + ny * TENT_DEPTH)
+        for sg in (-1, 1):
+            cv.seg((x + tx * TENT_HALF * sg, y + ty * TENT_HALF * sg), tip, TENT_HW, 1.0)
+        if end is not None:
+            mid = (tip[0] + (end[0] - tip[0]) * 0.7, tip[1] + (end[1] - tip[1]) * 0.7)
+            cv.seg(tip, mid, LONG_HW, LONG_BR, LONG_HW * 0.8, 0.12)
+            cv.seg(mid, end, LONG_HW * 0.8, 0.12, LONG_HW * 0.7, 0.0)
+
+
+def dial_needle(path, s):
+    """The dial's needle at arc length s: [start x, y, dx, dy] (a bar DIAL_BAR[1] long from DIAL_BAR[0] px in)."""
+    (x, y), (nx, ny), _ = path.at(s)
+    return [round(x + nx * DIAL_BAR[0], 2), round(y + ny * DIAL_BAR[0], 2), DIAL_DIR[0], DIAL_DIR[1]]
