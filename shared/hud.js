@@ -2853,23 +2853,22 @@ class HudApp {
             }
             c.bind(ref, u, a.ref);
         });
-        // the corner dial's lines and its red reserve (both sides: the battery's is the fuel dial mirrored)
+        // the corner dial (both sides: the battery's is the fuel dial mirrored): RGBA8, white and red lines, the inner
+        // line and fill, the level from which they show
         if (file.dialBox) {
             const [, , dw, dh] = file.dialBox;
-            [['u_dialArt', 'dial'], ['u_dialRed', 'dialRed']].forEach(([u, k]) => {
-                const key = ci + ':art:' + w.art + ':' + k;
-                let a = this.atlases.get(key);
-                if (!a) {
-                    const buf = zlib.inflateSync(Buffer.from(file[k] || '', 'base64'));
-                    if (buf.length !== dw * dh) return;
-                    const aref = c.asset({ target: this.target, format: 'r8', w: dw, h: dh, sampling: 'bilinear' });
-                    if (!aref) return;
+            const key = ci + ':art:' + w.art + ':dial';
+            let a = this.atlases.get(key);
+            if (!a) {
+                const buf = zlib.inflateSync(Buffer.from(file.dial || '', 'base64'));
+                const aref = buf.length === dw * dh * 4 && c.asset({ target: this.target, format: 'rgba8', w: dw, h: dh, sampling: 'bilinear' });
+                if (aref) {
                     c.pixels(aref, null, buf);
-                    a = { ref: aref, bytes: dw * dh * 2 };
+                    a = { ref: aref, bytes: dw * dh * 8 };
                     this.atlases.set(key, a);
-                }
-                c.bind(ref, u, a.ref);
-            });
+                } else this.log.warn('Live Cockpit: dial art missing or refused');
+            }
+            if (a) c.bind(ref, 'u_dialArt', a.ref);
             c.uniform(ref, 'u_dialBox', [file.dialBox[0] - w.x, file.dialBox[1] - w.y, dw, dh]);
         } else c.uniform(ref, 'u_dialBox', [0, 0, 0, 0]);
         return file.box;
@@ -2913,7 +2912,7 @@ class HudApp {
         c.uniform(ref, 'u_bar', br ? [br[0], br[1], br[2] - w.y, br[3] - w.y] : [0, 0, 0, 0]);
         const hq = (t) => (t - LCP_TEMP[0]) / (LCP_TEMP[1] - LCP_TEMP[0]);
         c.uniform(ref, 'u_heat', w.heat === false ? [0, 0, 0, 0] : [1, 1, 1, 0]);
-        c.uniform(ref, 'u_ang', [w.dialAng[0], w.dialAng[1], hq(LCP_COLD), hq(LCP_WARM)]);
+        c.uniform(ref, 'u_ang', [0, 0, hq(LCP_COLD), hq(LCP_WARM)]);
         c.uniform(ref, 'u_line', [w.line[0] - w.x, w.line[1] - w.x, w.line[2] - w.y, w.line[3] - w.x]);
         c.uniform(ref, 'u_hole', this._hole(w));
         c.uniform(ref, 'u_hole2', [this._holeRadius(w), isNum(w.holeOval) ? w.holeOval : 0, isNum(w.holeChevron) ? w.holeChevron : 0, w.w]);

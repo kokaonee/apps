@@ -1818,8 +1818,8 @@ uniform sampler2D u_artS;  // the scale art (Dec 14 2026, BMW's M view: line, ou
 uniform sampler2D u_artR;  // the numbers; R8, coverage x brightness, left frame) for the speed and the rev scale, and the
 uniform sampler2D u_band;  // rev band's place (the outer line); drawn by tools/lc_scale_art.py
 uniform vec4 u_artBox;     // where they lie: x, y, w, h (layer px, left frame)
-uniform sampler2D u_dialArt;  // the corner dial (fuel; the battery mirrored): its lines and marks, and its red reserve
-uniform sampler2D u_dialRed;
+uniform sampler2D u_dialArt;  // the corner dial (fuel; the battery mirrored): r its white lines, g the red ones, b the inner
+                              // line and fill (shown on the needle's empty side)
 uniform vec4 u_dialBox;    // where they lie (layer px, left frame)
 uniform vec4 u_dnL;        // the fuel dial's needle: start x, y, direction (unit; 0 = none); u_dnR the battery's
 uniform vec4 u_dnR;
@@ -1827,7 +1827,7 @@ uniform vec4 u_ndS;        // the speed needle: point on the line, direction (un
 uniform vec4 u_ndR;
 uniform vec4 u_val;        // speed 0..1, rpm 0..1, fuel 0..1, hybrid battery 0..1 (< 0: unknown, no mark)
 uniform vec4 u_misc;       // unused, redline 0..1 of the rev scale, numbered marks in u_skv, the chevron tip's rounding (px)
-uniform vec4 u_ang;        // the dial's angle (degrees, 0 = right, 90 = down) at full and at empty; the bar value where a
+uniform vec4 u_ang;        // x, y unused; the bar value where a
                            // temperature bar starts to warm up from blue and where it is fully red
 uniform vec4 u_line;       // the line over the speed: from x, to x, y; the bottom line runs on to x
 uniform vec4 u_lineR;      // the line under the gear (mirrored frame): from x, to x, y
@@ -1996,19 +1996,24 @@ void main() {
         }
     }
 
-    // the corner dial (BMW's M view): fuel on the left, the hybrid battery mirrored on the right; its value as a red bar
-    // from the line inwards, darker at the line, bright at its end
+    // the corner dial (BMW's M view): fuel on the left, the hybrid battery mirrored on the right; the inner line and its
+    // dark fill lit from empty up to the needle, a red bar from the inner line pointing right
     vec2 duv = (q - u_dialBox.xy) / u_dialBox.zw;
     if (duv.x >= 0.0 && duv.x <= 1.0 && duv.y >= 0.0 && duv.y <= 1.0) {
-        c = put(c, WHITE, texture2D(u_dialArt, duv).r);
-        c = put(c, RED, texture2D(u_dialRed, duv).r);
+        vec4 da = texture2D(u_dialArt, duv);
         vec4 dn = right ? u_dnR : u_dnL;
+        if (dot(dn.zw, dn.zw) > 0.25)
+            c = put(c, vec3(0.62, 0.66, 0.72), da.b * cov(dn.w * (q.x - dn.x) - dn.z * (q.y - dn.y) + 2.5));
+        c = put(c, WHITE, da.r);
+        c = put(c, RED, da.g);
         if (dot(dn.zw, dn.zw) > 0.25) {
-            vec2 pa = q - dn.xy, ba = dn.zw * 46.0;
-            float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
-            float d = length(pa - ba * h);
-            c = put(c, RED * 0.5, exp(-d / 4.0) * 0.3 * h);
-            c = put(c, mix(RED * 0.45, vec3(1.0, 0.12, 0.1), h), cov(d - mix(2.2, 3.6, h)));
+            vec2 pa = q - dn.xy, ba = dn.zw * 58.0;
+            float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0), u = dot(pa, dn.zw);
+            float d = length(pa - ba * h), e = abs(dn.z * pa.y - dn.w * pa.x);
+            float fade = 1.0 - smoothstep(0.82, 1.0, h);
+            c = put(c, RED * 0.6, exp(-d / 5.0) * 0.3 * fade);
+            c = put(c, mix(vec3(0.92, 0.02, 0.08), vec3(1.0, 0.2, 0.18), smoothstep(3.2, 0.5, e)),
+                    cov(e - 3.2) * cov(-u) * fade);
         }
     }
 

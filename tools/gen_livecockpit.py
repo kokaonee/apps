@@ -304,13 +304,17 @@ ART = {}
 for name, (n, steps) in (('kmh', (11, 3)), ('mph', (10, 2)), ('rpm', (8, 2))):
     cv = art.Canvas(ART_BOX); art.draw_scale(cv, EXACT, *_marks(n, steps)); ART[name] = art.pack(cv.r8())
 cv = art.Canvas(ART_BOX); art.draw_scale(cv, EXACT, [], [], band=True); ART['band'] = art.pack(cv.r8())
-# the corner dial (fuel; the battery mirrored), BMW's M view: its line from the bottom (empty) up to the top end (full),
-# a short level piece on at the bottom for the reserve (red); notches at 1 (the top end) and 1/2 with soft lines to
-# their numbers, small marks at 1/4 and 3/4
+# the corner dial (fuel; the battery mirrored), BMW's M view: its line from past empty (the bottom) up to the full end's
+# notch (the top); see lc_scale_art.draw_dial
 _dial = json.load(open(os.path.join(HERE, 'ref', 'lc_m5_dial.json')))['points'][::-1]
-DIAL = art.Path([[150.0, _dial[0][1] + 0.6]] + _dial)
+DIAL = art.Path([[180.0, 638.6]] + _dial + [[35.5, 448.8]])
+# round the bend into the level bottom (the trace ends ~19 degrees steep there) so the inner line 16.5 px in stays smooth
+import numpy as np
+from scipy.ndimage import gaussian_filter1d
+_w = np.clip((DIAL.P[:, 0] - 92.0) / 12.0, 0, 1)[:, None] * (DIAL.P[:, 1] > 560)[:, None]
+DIAL = art.Path(DIAL.P * (1 - _w) + gaussian_filter1d(DIAL.P, 14, axis=0, mode='nearest') * _w)
 DIAL_LABELS = {'1': (66, 470), '1/2': (102, 543), '0': (157, 597)}          # their centres (photo)
-_dq = [DIAL.s_of(118, 637.5), DIAL.s_of(88, 624), DIAL.s_of(45, 573), DIAL.s_of(14, 510), DIAL.total]   # 0, 1/4 .. 1
+_dq = [DIAL.s_of(153.5, 638.6), DIAL.s_of(88, 624), DIAL.s_of(45, 573), DIAL.s_of(14, 510), DIAL.total]   # 0, 1/4 .. 1
 
 
 def dial_s(f):
@@ -318,14 +322,10 @@ def dial_s(f):
     return _dq[i] + (_dq[i + 1] - _dq[i]) * (x - i)
 
 
-DIAL_BOX = [0, 436, 200, 214]
-cv = art.Canvas(DIAL_BOX)
-art.draw_dial(cv, DIAL, [(dial_s(0.5), (DIAL_LABELS['1/2'][0] - 30, DIAL_LABELS['1/2'][1] + 10)),
-                         (dial_s(1.0), (DIAL_LABELS['1'][0] - 10, DIAL_LABELS['1'][1] - 12))], [dial_s(0.25), dial_s(0.75)], _dq[0])
-ART['dial'] = art.pack(cv.r8())
-cv = art.Canvas(DIAL_BOX); art.draw_dial(cv, DIAL, [], [], _dq[0], red=True); ART['dialRed'] = art.pack(cv.r8())
+DIAL_BOX = [0, 436, 220, 214]
+ART['dial'] = art.pack(art.draw_dial(DIAL_BOX, DIAL, dial_s))
 ART['dialBox'] = DIAL_BOX
-DIAL_LUT = [art.dial_needle(DIAL, dial_s(j / 40)) for j in range(41)]
+DIAL_LUT = [art.dial_needle(DIAL, dial_s(j / 40), j / 40) for j in range(41)]
 NEEDLE_LUT = []
 for j in range(241):
     f = j / 240; s = scale_s(f); (x, y), _ = at(s); tv = tick_vec(f)

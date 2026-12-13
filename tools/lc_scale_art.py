@@ -156,36 +156,92 @@ def needle_axis(path, s, end):
     return (tip[0] - dx * back, tip[1] - dy * back), (dx, dy)
 
 
-# BMW's M view corner dial (fuel; the hybrid battery mirrored): measured on the M5 photo (Dec 14 2026)
-DIAL_DIR = (0.97, -0.24)        # the soft lines and the needle run right and a little up, as BMW's
-DIAL_BAR = (12.0, 46.0)         # the needle: from this far in, this long
+# BMW's M view corner dial (fuel; the hybrid battery mirrored): measured on the M5 photo rectified to the layer
+# (Dec 14 2026). The line runs from the empty mark (a notch, red, at the bottom) up to the full one (the top end, a notch
+# turning in); below 1/8 the line is red (the reserve) and runs on a little past empty, fading. The outer line ~7 px
+# outside ends just past empty. The needle is a 6 px bar starting on an inner line 16.5 px in from the line and pointing
+# right, a little up (-16.8 degrees at empty .. -4.6 at full, as the marks' soft lines); the inner line and a dark fill
+# inside it are lit from empty up to the needle (the shader: the side of the needle's line towards empty).
+DIAL_OUTER_SD = -7.0
+DIAL_INNER, DIAL_FILL = 16.5, 26.0
+DIAL_ANG = (-16.8, -4.6)
+DIAL_LEN = 58.0
+DIAL_SOFT = 34.0
 
 
-def draw_dial(cv, path, marks, minor, red_to, red=False):
-    """path from the dial's bottom end (s 0, empty) up to its top end (full); marks: [(s, end or None)] notched with a
-    soft line; minor: [s]; red_to: the reserve's end (s). red: draw only the reserve (the red texture)."""
-    if red:
-        cv.along(path.cut(red_to), 0.0, LINE_HW + 0.3, 1.0)
-        return
-    rest = Path(path.P[np.searchsorted(path.cum, red_to):])
-    cv.along(rest, 0.0, LINE_HW, 1.0)
-    cv.along(path, OUTER_SD, OUTER_HW, OUTER_BR)
-    for s in minor:
-        (x, y), (nx, ny), _ = path.at(s)
-        cv.seg((x + nx * MINOR_IN, y + ny * MINOR_IN), (x + nx * MINOR_LEN, y + ny * MINOR_LEN), MINOR_HW, MINOR_BR)
-    for s, end in marks:
-        s = min(s, path.total - TENT_HALF)
-        (x, y), (nx, ny), (tx, ty) = path.at(s)
-        tip = (x + nx * TENT_DEPTH, y + ny * TENT_DEPTH)
-        for sg in (-1, 1):
-            cv.seg((x + tx * TENT_HALF * sg, y + ty * TENT_HALF * sg), tip, TENT_HW, 1.0)
-        if end is not None:
-            mid = (tip[0] + (end[0] - tip[0]) * 0.7, tip[1] + (end[1] - tip[1]) * 0.7)
-            cv.seg(tip, mid, LONG_HW, LONG_BR, LONG_HW * 0.8, 0.12)
-            cv.seg(mid, end, LONG_HW * 0.8, 0.12, LONG_HW * 0.7, 0.0)
+def dial_dir(f):
+    a = math.radians(DIAL_ANG[0] + (DIAL_ANG[1] - DIAL_ANG[0]) * min(max(f, 0), 1))
+    return math.cos(a), math.sin(a)
 
 
-def dial_needle(path, s):
-    """The dial's needle at arc length s: [start x, y, dx, dy] (a bar DIAL_BAR[1] long from DIAL_BAR[0] px in)."""
+def _from(path, s):
+    return Path(path.P[int(np.searchsorted(path.cum, s)):])
+
+
+def _soft(cv, tip, d, length, br=LONG_BR):
+    end = (tip[0] + d[0] * length, tip[1] + d[1] * length)
+    mid = (tip[0] + d[0] * length * 0.7, tip[1] + d[1] * length * 0.7)
+    cv.seg(tip, mid, LONG_HW, br, LONG_HW * 0.8, 0.12 * br / LONG_BR)
+    cv.seg(mid, end, LONG_HW * 0.8, 0.12 * br / LONG_BR, LONG_HW * 0.7, 0.0)
+    cv.seg(tip, mid, 2.6, LONG_GLOW, 2.0, 0.0, pad=8)
+
+
+def _tent(cv, path, s):
+    (x, y), (nx, ny), (tx, ty) = path.at(s)
+    tip = (x + nx * TENT_DEPTH, y + ny * TENT_DEPTH)
+    for sg in (-1, 1):
+        cv.seg((x + tx * TENT_HALF * sg, y + ty * TENT_HALF * sg), tip, TENT_HW, 1.0)
+    return tip
+
+
+def dial_root(path, s):
     (x, y), (nx, ny), _ = path.at(s)
-    return [round(x + nx * DIAL_BAR[0], 2), round(y + ny * DIAL_BAR[0], 2), DIAL_DIR[0], DIAL_DIR[1]]
+    return x + nx * DIAL_INNER, y + ny * DIAL_INNER
+
+
+def draw_dial(box, path, s_of_f):
+    """path from past the empty end (s 0) up to the full end's notch; s_of_f(f) its arc length at a level 0..1.
+    Returns the dial texture (RGBA8, alpha 255: uploads premultiply): r the white lines, g the red ones, b the inner line
+    and fill (the shader shows it on the needle's empty side)."""
+    s0, s8, s1 = s_of_f(0), s_of_f(0.125), path.total
+    W, R, F = Canvas(box), Canvas(box), Canvas(box)
+    W.along(_from(path, s8 + 1.5), 0.0, LINE_HW, 1.0)
+    W.along(_from(path, s0 - 5.0), DIAL_OUTER_SD, OUTER_HW, OUTER_BR)
+    for f in (0.25, 0.75):
+        (x, y), (nx, ny), _ = path.at(s_of_f(f))
+        W.seg((x + nx * MINOR_IN, y + ny * MINOR_IN), (x + nx * MINOR_LEN, y + ny * MINOR_LEN), MINOR_HW, MINOR_BR)
+    _soft(W, _tent(W, path, s_of_f(0.5)), dial_dir(0.5), DIAL_SOFT)
+    # the full end: the line turns in to the notch's tip
+    (x, y), (nx, ny), (tx, ty) = path.at(s1)
+    tip = (x + nx * TENT_DEPTH - tx * TENT_HALF, y + ny * TENT_DEPTH - ty * TENT_HALF)
+    W.seg((x, y), tip, TENT_HW, 1.0)
+    _soft(W, tip, dial_dir(1.0), DIAL_SOFT * 0.8)
+    # the reserve: red up to 1/8, past empty fading out; empty's notch and soft line red
+    R.along(path.cut(s8 - 1.5), 0.0, LINE_HW, 0.9, fade_start=s0 - 2.0)
+    _soft(R, _tent(R, path, s0), dial_dir(0.0), DIAL_SOFT * 0.85, 0.8)
+    # the inner line: along the line DIAL_INNER px in, at empty turning out along the needle's direction there
+    cs = s0 - 6.0
+    (cx, cy) = dial_root(path, cs)
+    d0 = dial_dir(0.0)
+    tail = [(cx + d0[0] * t, cy + d0[1] * t) for t in np.arange(36.0, 0.0, -1.0)]
+    k = int(np.searchsorted(path.cum, cs))
+    k1 = int(np.searchsorted(path.cum, path.total - 3.0))
+    inner = Path(tail + [tuple(p) for p in (path.P[k:k1] + path.N[k:k1] * DIAL_INNER)])
+    Q = np.c_[F.X.ravel(), F.Y.ravel()]
+    d, i = inner.tree.query(Q, distance_upper_bound=DIAL_FILL + 3)
+    ok = np.isfinite(d); ii = np.where(ok, i, 0)
+    rel = Q - inner.P[ii]
+    sd = (rel * inner.N[ii]).sum(1); sa = inner.cum[ii] + (rel * inner.T[ii]).sum(1)
+    inside = ok & (sa > 0) & (sa < inner.total)
+    tailfade = np.clip(sa / 14.0, 0, 1)
+    line = cov(np.abs(sd) - 0.7) * 0.5
+    fill = np.where(sd > 0, 0.19 * (1 - np.clip(sd / DIAL_FILL, 0, 1) ** 2), 0)
+    F.img = (np.where(inside, np.maximum(line, fill) * tailfade, 0)).reshape(F.h, F.w)
+    out = np.dstack([W.r8(), R.r8(), F.r8(), np.full((F.h, F.w), 255, np.uint8)])
+    return out
+
+
+def dial_needle(path, s, f):
+    """The dial's needle at arc length s, level f: [root x, y, dx, dy] (a bar DIAL_LEN long from the inner line)."""
+    rx, ry = dial_root(path, s); dx, dy = dial_dir(f)
+    return [round(rx, 2), round(ry, 2), round(dx, 4), round(dy, 4)]
