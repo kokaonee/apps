@@ -269,6 +269,8 @@
  * app exit, and on the car a second unexpected exit uninstalls the app.
  */
 const fs = require('fs');
+const zlib = require('zlib');
+const hudData = require('./hud_data');
 const path = require('path');
 const sensors = require('./sensors');
 const { ClusterRender, DEFAULT_PATH } = require('./cluster_render_client.js');
@@ -354,42 +356,17 @@ const TILE_BAR = {
 };
 const TILE_MAX = 14;       // half a flash: red, then the normal colour
 // widgets that show the shift cue (the reaction time is learned only while one of them is drawn)
-/** Live Cockpit: the line's point and direction at arc length s ([x, y, tx, ty], layer px; geo: corners as sent). */
-function lcpAt(geo, s) {
-    let pe = geo.e0, pc = 0;
-    const seg = (a, b, s0) => { const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.max(Math.hypot(dx, dy), 0.001), h = Math.min(1, Math.max(0, (s - s0) / l)); return [a[0] + dx * h, a[1] + dy * h, dx / l, dy / l]; };
-    for (let i = 0; i < 6; i++) {
-        const cx = geo.ca[4 * i], cy = geo.ca[4 * i + 1], r = geo.ca[4 * i + 2], sw = geo.ca[4 * i + 3];
-        const sa = [geo.cb[4 * i], geo.cb[4 * i + 1]], c0 = geo.cum[i], L = Math.abs(sw) * r;
-        if (s < c0) return seg(pe, sa, pc);
-        if (s <= c0 + L) {
-            const h = (s - c0) / Math.max(L, 0.001), a = Math.atan2(sa[1] - cy, sa[0] - cx) + sw * h, ux = Math.cos(a), uy = Math.sin(a), sg = Math.sign(sw);
-            return [cx + ux * r, cy + uy * r, -uy * sg, ux * sg];
-        }
-        pe = [geo.cb[4 * i + 2], geo.cb[4 * i + 3]]; pc = c0 + L;
-    }
-    return seg(pe, geo.e1, pc);
-}
-/** A point packed in a float for the lcp shader (unpk): whole px, -2048 .. 2047. */
-function lcpPk(x, y) { return (Math.round(x) + 2048) * 4096 + Math.round(y) + 2048; }
-/** Its arc length and traced mark vector at a scale fraction f (0..1), from the table (evenly in value between marks). */
-function lcpS(geo, f) {
-    const n = geo.st.length - 1, x = Math.min(1, Math.max(0, f)) * n, i = Math.min(Math.floor(x), n - 1), h = x - i;
-    return geo.st[i] + (geo.st[i + 1] - geo.st[i]) * h;
-}
-function lcpTv(geo, f) {
-    const n = geo.tv.length - 1, x = Math.min(1, Math.max(0, f)) * n, i = Math.min(Math.floor(x), n - 1), h = x - i;
-    return [geo.tv[i][0] + (geo.tv[i + 1][0] - geo.tv[i][0]) * h, geo.tv[i][1] + (geo.tv[i + 1][1] - geo.tv[i][1]) * h];
-}
-function lcpNeedle(geo, f) {
-    if (!geo.st || geo.st.length < 2) return [0, 0, 1, 0];
-    // on the axis of the mark's thin line (from the band's inner edge, 8 px in, to its inner end), back out to the line:
-    // where the mark leans off square (30 in the corner) a needle through the line point along the mark ran beside it
-    const p = lcpAt(geo, lcpS(geo, f)), t = lcpTv(geo, f), nx = -p[3], ny = p[2];
-    const l0x = p[0] + nx * 8, l0y = p[1] + ny * 8, ex = p[0] + t[0], ey = p[1] + t[1];
-    const l = Math.max(Math.hypot(ex - l0x, ey - l0y), 0.001), dx = (ex - l0x) / l, dy = (ey - l0y) / l;
-    const back = 8 / Math.max(dx * nx + dy * ny, 0.3);
-    return [Math.round((l0x - dx * back) * 10) / 10, Math.round((l0y - dy * back) * 10) / 10, Math.round(dx * 1000) / 1000, Math.round(dy * 1000) / 1000];
+/**
+ * Live Cockpit's needle at a scale fraction f (0..1): [x, y, dx, dy, s] from the generator's table (per 1/240: the point
+ * where the needle crosses BMW's line, its unit direction inwards along the mark's soft line, and the arc length on
+ * the shader's approximation of the line for the glow and the trail), interpolated.
+ */
+function lcpNeedle(lut, f) {
+    if (!lut || lut.length < 2) return [0, 0, 0, 1, 0];
+    const x = Math.min(1, Math.max(0, isNum(f) ? f : 0)) * (lut.length - 1), i = Math.min(Math.floor(x), lut.length - 2), h = x - i;
+    const a = lut[i], b = lut[i + 1], r = a.map((v, k) => v + (b[k] - v) * h);
+    const l = Math.max(Math.hypot(r[2], r[3]), 1e-6);
+    return [Math.round(r[0] * 10) / 10, Math.round(r[1] * 10) / 10, Math.round(r[2] / l * 1000) / 1000, Math.round(r[3] / l * 1000) / 1000, Math.round(r[4] * 10) / 10];
 }
 
 const MVIEW_RPM = 8000;            // the M view theme's rev scale: 0..8
@@ -2518,7 +2495,7 @@ class HudApp {
             c.uniform(ref, 'u_road', w.road ? [w.road[0], w.road[1], 0, 1] : [0, 1, 0, 0]);
         } else if (w.type === 'lcp') {
             this._lcpSetup(c, ref, w);
-        } else if (w.type === 'mview' || w.type === 'lcp') {
+        } else if (w.type === 'mview') {
             // the left scale's line: the points where its pieces meet (layer px), each piece straight or an arc ("arcs":
             // [centre x, y, radius, sweep radians], radius 0 = straight), and the arc length at each point (the shader
             // mirrors it for the right)
@@ -2542,25 +2519,6 @@ class HudApp {
             c.uniform(ref, 'u_cum', cum, { type: 'float' });
             c.uniform(ref, 'u_n', [path.length]);
             c.uniform(ref, 'u_scale', [w.scale[0], w.scale[1], isNum(w.scale[2]) ? w.scale[2] : 0, acc]);
-            if (w.type === 'lcp') c.uniform(ref, 'u_knot', [isNum(w.scale[3]) ? w.scale[3] : 0]);
-            if (w.type === 'lcp') c.uniform(ref, 'u_tickLean', [isNum(w.tickLean) ? w.tickLean : 0]);
-            if (w.type === 'lcp') {   // the traced marks (scaleTable: arc lengths of the numbered marks; tickVec: [dx, dy] each)
-                const st = Array.isArray(w.scaleTable) ? w.scaleTable.slice(0, 12) : [], tv = Array.isArray(w.tickVec) ? w.tickVec.slice(0, 12) : [];
-                const sk = st.concat([]), tva = [];
-                while (sk.length < 12) sk.push(0);
-                for (let i = 0; i < 12; i++) { const v = tv[i] || [1, 0]; tva.push(v[0], v[1]); }
-                c.uniform(ref, 'u_skN', [st.length >= 2 && tv.length === st.length ? st.length : 0]);
-                c.uniform(ref, 'u_sk', sk, { type: 'float' });
-                c.uniform(ref, 'u_tv', tva, { type: 'vec2' });
-                // the points that need the line exactly (the numbered marks, the needles) worked out here, not per pixel
-                // (the shader doing it per pixel was too much for the cluster's GPU, Dec 4)
-                const geo = { pts, arc, cum, n: path.length, st, tv: tv.map((v) => v || [1, 0]) };
-                w._lcpGeo = geo;
-                const metric = this.setting('units') !== 'us';
-                const maj = (nMaj) => { const o = []; for (let j = 0; j < 12; j++) { const r = j < nMaj ? lcpAt(geo, lcpS(geo, j / (nMaj - 1))) : [0, 0, 1, 0]; o.push(r[0], r[1], r[2], r[3]); } return o; };
-                c.uniform(ref, 'u_mjS', maj(metric ? 12 : 11), { type: 'vec4' });
-                c.uniform(ref, 'u_mjR', maj(9), { type: 'vec4' });
-            }
             const us = this.setting('units') === 'us';
             c.uniform(ref, 'u_ticks', us ? [10, 2, 8, 2] : [11, 3, 8, 2]);   // a mark every 10 mph / 10 km/h; every 500 rpm
             const [redFrom, orange] = this._redMarks(MVIEW_RPM);
@@ -2870,6 +2828,34 @@ class HudApp {
         return [h[0] + inset - w.x, h[1] + inset - w.y, Math.max(0, h[2] - 2 * inset), Math.max(0, h[3] - 2 * inset)];
     }
 
+    /**
+     * Live Cockpit's scale art (hud/scales/<art>.json, tools/lc_scale_art.py): three R8 assets per connection, kept
+     * like the glyph atlases (the speed scale in the unit shown, the rev scale, the rev band's place), bound to the lcp
+     * layer. Returns the box they cover (layer px, left frame) or null (no art: the layer draws without the line).
+     */
+    _lcpArt(c, ref, w, unit) {
+        const file = w.art && hudData.json('scales/' + w.art + '.json');
+        if (!file || !file.box) { this.log.warn('Live Cockpit: scale art "' + w.art + '" missing'); return null; }
+        const [, , bw, bh] = file.box;
+        const ci = this.clients.indexOf(c);
+        [['u_artS', unit], ['u_artR', 'rpm'], ['u_band', 'band']].forEach(([u, k]) => {
+            const key = ci + ':art:' + w.art + ':' + k;
+            let a = this.atlases.get(key);
+            if (!a) {
+                const buf = zlib.inflateSync(Buffer.from(file[k] || '', 'base64'));
+                if (buf.length !== bw * bh) { this.log.warn('Live Cockpit: scale art "' + k + '" has the wrong size'); return; }
+                const aref = c.asset({ target: this.target, format: 'r8', w: bw, h: bh, sampling: 'bilinear' });
+                if (!aref) { this.log.warn('Live Cockpit: scale art asset refused (' + bw + 'x' + bh + ')'); return; }
+                c.pixels(aref, null, buf);
+                a = { ref: aref, bytes: bw * bh * 2 };
+                this.atlases.set(key, a);
+                this.log.info('Live Cockpit scale art "' + k + '": ' + bw + 'x' + bh + ' R8 asset, ' + mib(a.bytes) + ' of pixel memory');
+            }
+            c.bind(ref, u, a.ref);
+        });
+        return file.box;
+    }
+
     /** Live Cockpit's layer uniforms (shaders.js lcp; packed tight, see there). */
     _lcpSetup(c, ref, w) {
         // the line: [x, y] points with arcs between ([cx, cy, r, sweep], r 0 = straight); as corners (arc pieces) with
@@ -2886,7 +2872,7 @@ class HudApp {
         }
         if (ca.length !== 24) this.log.warn('Live Cockpit: the line needs exactly 6 round corners (has ' + ca.length / 4 + ')');
         while (ca.length < 24) { const e = path[path.length - 1]; ca.push(X(e[0]), Y(e[1]) + 1, 1, 0.0001); cb.push(X(e[0]), Y(e[1]), X(e[0]), Y(e[1])); cum.push(acc); }
-        const st = (w.scaleTable || []).slice(0, 12), tv = (w.tickVec || []).slice(0, 12).map((v) => v || [1, 0]);
+        const st = (w.scaleTable || []).slice(0, 12);
         const e0 = path[0], e1 = path[path.length - 1];
         c.uniform(ref, 'u_ca', ca, { type: 'vec4' });
         c.uniform(ref, 'u_cb', cb, { type: 'vec4' });
@@ -2895,19 +2881,11 @@ class HudApp {
         const sk = st.concat([]);
         while (sk.length < 12) sk.push(sk.length ? sk[sk.length - 1] + 1 : 0);
         c.uniform(ref, 'u_skv', sk, { type: 'vec4' });
-        // the exact points (the numbered marks' thin lines, the needles) worked out here, not per pixel
-        const geo = { ca, cb, cum, e0: [X(e0[0]), Y(e0[1])], e1: [X(e1[0]), Y(e1[1])], st, tv };
-        w._lcpGeo = geo;
-        const us = this.setting('units') === 'us', nS = us ? 10 : 11;
-        const line = (f) => {   // from the band's inner edge (8 px in) to the traced inner end
-            const p = lcpAt(geo, lcpS(geo, f)), t = lcpTv(geo, f);
-            return [lcpPk(p[0] - p[3] * 8, p[1] + p[2] * 8), lcpPk(p[0] + t[0], p[1] + t[1])];
-        };
-        const mk = [];
-        for (let j = 1; j <= 11; j++) mk.push(...(j < nS && st.length >= 2 ? line(j / nS) : [lcpPk(0, 0), lcpPk(0, 0)]));
-        for (let j = 1; j <= 7; j++) mk.push(...(st.length >= 2 ? line(j / 8) : [lcpPk(0, 0), lcpPk(0, 0)]));
-        c.uniform(ref, 'u_mk', mk, { type: 'vec4' });
-        c.uniform(ref, 'u_ticks', us ? [10, 2, 8, 2] : [11, 3, 8, 2]);   // a mark every 10 mph / 10 km/h; every 500 rpm
+        // the needles' axis per 1/240 of the scale (the generator's, on BMW's exact line) and the scale art
+        w._lcpGeo = { st, lut: Array.isArray(w.needle) ? w.needle : [] };
+        const us = this.setting('units') === 'us';
+        const box = this._lcpArt(c, ref, w, us ? 'mph' : 'kmh');
+        c.uniform(ref, 'u_artBox', box ? [box[0] - w.x, box[1] - w.y, box[2], box[3]] : [0, 0, 1, 1]);
         const [redFrom] = this._redMarks(MVIEW_RPM);
         c.uniform(ref, 'u_misc', [0, redFrom, st.length, isNum(w.panelRound) ? w.panelRound : 0]);
         const lr = w.lineR || [0, 0, 0], tr = w.tray, br = w.bar;
@@ -3369,10 +3347,11 @@ class HudApp {
             x.c.uniform(x.ref, 'u_val', vals.slice(0, 4));
             const geo = w._lcpGeo;
             if (geo) {   // the needles: point on the line and direction (along the traced mark at that value); arc lengths
-                x.c.uniform(x.ref, 'u_ndS', lcpNeedle(geo, vals[0]));
-                x.c.uniform(x.ref, 'u_ndR', lcpNeedle(geo, vals[1]));
+                const nS = lcpNeedle(geo.lut, vals[0]), nR = lcpNeedle(geo.lut, vals[1]);
+                x.c.uniform(x.ref, 'u_ndS', nS.slice(0, 4));
+                x.c.uniform(x.ref, 'u_ndR', nR.slice(0, 4));
                 const b2 = w.bar2 || [0, 0];
-                x.c.uniform(x.ref, 'u_b2sv', [b2[0], b2[1], geo.st.length >= 2 ? lcpS(geo, vals[0]) : 0, geo.st.length >= 2 ? lcpS(geo, vals[1]) : 0]);
+                x.c.uniform(x.ref, 'u_b2sv', [b2[0], b2[1], nS[4], nR[4]]);
             }
             x.c.uniform(x.ref, 'u_barV', vals.slice(4, 8));
             x.c.uniform(x.ref, 'u_barV2', vals.slice(8, 12));

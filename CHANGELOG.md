@@ -2,6 +2,10 @@
 
 Newest first. Dates are when the build was pushed.
 
+## Dec 14 2026
+
+- **Cluster Themes 0.19.59:** Live Cockpit becomes BMW's M view (after an M5 press photo): the line follows BMW's curve exactly (traced from the photo, smooth, no more kinks where arcs met), thin and crisp with a dim outer line; short square marks, a small notch at each number with a soft line fading towards it; black inside (no grey panels); a red needle with a fine red dot glow; three slashes and a bar at the end of the speed and gear lines. The lines and marks are drawn once as images (hud/scales) the shader reads: less work for the cluster's GPU than before.
+
 ## Dec 6 2026
 
 - **Cluster Themes 0.19.58:** Live Cockpit's needle confirmed on the marks all the way round in the car; the set-speed test needle is gone again (LIM / CC with the set speed stays).

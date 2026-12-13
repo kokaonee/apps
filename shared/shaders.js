@@ -1814,11 +1814,12 @@ uniform vec4 u_cb[6];      // its start point x, y and end point x, y
 uniform vec4 u_cc[2];      // arc length at each corner's start (0..5), at the scale's 0, the line's whole length
 uniform vec4 u_ends;       // the line's bottom end x, y and top end x, y
 uniform vec4 u_skv[3];     // the arc lengths of the numbered marks (BMW's traced from a photo), 4 a row; values evenly between
-uniform vec4 u_mk[9];      // the numbered marks' thin lines, from and to point each packed in a float (hud.js lcpPk): speed's
-                           // 2nd .. 2nd to last number (11) then the rev scale's 1 .. 7, 2 a row
+uniform sampler2D u_artS;  // the scale art (Dec 14 2026, BMW's M view: line, outer line, marks, notches, the soft lines to
+uniform sampler2D u_artR;  // the numbers; R8, coverage x brightness, left frame) for the speed and the rev scale, and the
+uniform sampler2D u_band;  // rev band's place (the outer line); drawn by tools/lc_scale_art.py
+uniform vec4 u_artBox;     // where they lie: x, y, w, h (layer px, left frame)
 uniform vec4 u_ndS;        // the speed needle: point on the line, direction (unit); u_ndR the rev needle (from hud.js)
 uniform vec4 u_ndR;
-uniform vec4 u_ticks;      // speed: numbered marks, steps per number; rpm: the same
 uniform vec4 u_val;        // speed 0..1, rpm 0..1, fuel 0..1, hybrid battery 0..1 (< 0: unknown, no mark)
 uniform vec4 u_misc;       // unused, redline 0..1 of the rev scale, numbered marks in u_skv, the chevron tip's rounding (px)
 uniform vec4 u_dial;       // fuel dial: centre x, y, radius (the battery dial is its mirror)
@@ -1843,12 +1844,9 @@ const vec3 WHITE = vec3(0.92, 0.93, 0.95);
 const vec3 GREY = vec3(0.55, 0.57, 0.6);
 const vec3 PANEL = vec3(0.095, 0.1, 0.11);
 const vec3 RED = vec3(0.95, 0.1, 0.12);
-const vec3 NEEDLE = vec3(1.0, 0.36, 0.08);
+const vec3 NEEDLE = vec3(1.0, 0.1, 0.07);     // BMW's M view: red (the sport view's was orange-red)
 
 float cov(float d) { return clamp(0.5 - d, 0.0, 1.0); }
-
-// a point packed in a float by hud.js (lcpPk): (round(x) + 2048) * 4096 + round(y) + 2048
-vec2 unpk(float v) { float y = mod(v, 4096.0); return vec2((v - y) / 4096.0, y) - 2048.0; }
 
 // the nearest point on a straight piece a..b to q: keep it in best / s / sd / bn / bt if nearer (s0: arc length at a)
 void segNear(vec2 q, vec2 a, vec2 b, float s0, inout float best, inout float s, inout float sd, inout vec2 bn, inout vec2 bt) {
@@ -1952,6 +1950,12 @@ void main() {
             c = bracket(c, inner, q.y, u_b2sv.x, u_b2sv.x + u_b2sv.y, u_bar.z, u_bar.w, right ? u_barV2.y : u_barV2.x, right ? u_barV2.w : u_barV2.z, right ? u_heat.w : u_heat.z);
     }
 
+    // the scale art (line, marks, numbers' soft lines), and where the rev band goes
+    vec2 tuv = (q - u_artBox.xy) / u_artBox.zw;
+    float inBox = step(0.0, tuv.x) * step(tuv.x, 1.0) * step(0.0, tuv.y) * step(tuv.y, 1.0);
+    float art = (right ? texture2D(u_artR, tuv).r : texture2D(u_artS, tuv).r) * inBox;
+    float band = texture2D(u_band, tuv).r * inBox;
+
     if (best < 160.0) {
         // the warm trail from 0 up to the value, brightest by the needle and by the line
         if (s >= s0 - 6.0 && s <= sv && sd > 0.0 && sd < 70.0) {
@@ -1963,59 +1967,18 @@ void main() {
         // BMW's red glow by the needle (also at 0, parked): a raster of small red squares fading along and inwards
         if (sd > 0.0 && sd < 130.0 && s > s0 - 90.0) {
             vec2 gc = abs(mod(p, 7.0) - 3.5);
-            float sq = cov(max(gc.x, gc.y) - 2.3);
+            float sq = cov(max(gc.x, gc.y) - 1.1);        // BMW's M view: fine dots, 7 px apart
             float glow = exp(-abs(s - sv) / 48.0) * (1.0 - smoothstep(12.0, 100.0, sd)) * smoothstep(s0 - 90.0, s0 - 30.0, s);
-            c = put(c, RED, sq * glow * 0.7);
+            c = put(c, RED, sq * glow * 0.95);
             c = put(c, RED * 0.4, glow * 0.22);
         }
-        // the line: white, fading out at both ends
-        // BMW's rim: a bright line with a dimmer band inside it (the marks hang off the band); fading out at the open
-        // end below, a clean square end at the top (330 / 8) as BMW's
-        float ends = smoothstep(0.0, 40.0, s);
-        float capd = max(s - total, 0.0) + step(total - 0.01, s) * max(dot(q - bn, bt), 0.0);   // past the top end
-        float cap = cov(capd - 0.5);
-        c = put(c, WHITE, cov(abs(sd) - 1.6) * ends * cap);
-        c = put(c, WHITE * 0.5, exp(-abs(sd) / 2.5) * ends * cap * 0.18);
-        c = put(c, WHITE * 0.72, cov(abs(sd - 5.0) - 3.0) * ends * cap);
-        // the marks: BMW's start as a short stub square off the band, wide at it and tapering (the minor ones only
-        // that); a numbered one also has a thin line from the band's inner edge to its slanted inner end (a V)
-        vec2 tk = right ? u_ticks.zw : u_ticks.xy;
-        float nN = tk.x * tk.y;
-        float stp = segL / nN, tt = f * nN;
-        if (sd > -8.0 && sd < 95.0) {
-            for (int dk = -1; dk <= 1; dk++) {
-                float k = floor(tt + 0.5) + float(dk);
-                if (k < 0.0 || k > nN) continue;
-                bool major = mod(k, tk.y) < 0.5;
-                bool last = k > nN - 0.5;                       // 330 / 8: the rim's end turns down as a wide notch
-                vec2 P = bn + bt * (k - tt) * stp, nrm = vec2(-bt.y, bt.x);
-                float sl = last ? 16.0 : 13.0;
-                vec2 st0 = P + nrm * 6.0, st1 = P + nrm * sl;
-                vec2 pa = q - st0, ba = st1 - st0;
-                float hseg = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
-                c = put(c, major ? WHITE * 0.9 : WHITE * 0.75, cov(length(pa - ba * hseg) - (last ? mix(3.4, 1.3, hseg) : major ? mix(3.4, 1.0, hseg) : mix(2.1, 1.5, hseg))));
-                if (major && !last && k > 0.5) {
-                    float j = floor(k / tk.y + 0.5) - 1.0 + (right ? 11.0 : 0.0);   // its line in u_mk
-                    vec2 mf = vec2(0.0);
-                    for (int i = 0; i < 9; i++) {
-                        if (float(i) == floor(j * 0.5)) mf = mod(j, 2.0) < 0.5 ? u_mk[i].xy : u_mk[i].zw;
-                    }
-                    vec2 m0 = unpk(mf.x), m1 = unpk(mf.y);
-                    pa = q - m0; ba = m1 - m0;
-                    float bb = dot(ba, ba);
-                    if (bb > 1.0) {
-                        hseg = clamp(dot(pa, ba) / bb, 0.0, 1.0);
-                        c = put(c, WHITE * 0.85, cov(length(pa - ba * hseg) - mix(1.8, 0.9, hseg)) * (1.0 - 0.4 * smoothstep(0.65, 1.0, hseg)));
-                    }
-                }
-            }
-        }
+        c = put(c, WHITE, art);
         // the rev scale from the redline on: a thin band just outside the line, orange turning red (calm, no dashes)
         if (right && f >= u_misc.y - 0.01 && f <= 1.0) {
             float zt = clamp((f - u_misc.y) / max(1.0 - u_misc.y, 0.001), 0.0, 1.0);
             vec3 zc = mix(vec3(1.0, 0.42, 0.08), RED, smoothstep(0.3, 0.7, zt));
             float ends2 = smoothstep(u_misc.y - 0.01, u_misc.y + 0.005, f);
-            c = put(c, zc, cov(abs(sd + 5.5) - 2.0) * ends2 * 0.95);
+            c = put(c, zc, band * ends2 * 0.95);
         }
         // the needle: an orange-red bar from just outside the line inwards on its mark's axis there, soft glow
         {
@@ -2050,14 +2013,19 @@ void main() {
         }
     }
 
-    // the line over the speed (left) and under the gear (right), with the double dash at the outer end
+    // the line over the speed (left) and under the gear (right): at its outer end BMW's M view has three slashes and a
+    // bright bar, then the thin line running in and fading
     vec4 ln = right ? u_lineR : u_line;
     if (q.x >= ln.x && q.x <= ln.y) {
-        float x0 = ln.x + 56.0;
-        if (q.x < x0 - 8.0) {
-            float a = cov(abs(abs(q.y - ln.z) - 4.0) - 1.6);
+        float x0 = ln.x + 62.0, dy = q.y - ln.z;
+        if (q.x < ln.x + 16.0) {                          // ///: 2 px strokes leaning 45 degrees, 5 px high
+            float u = mod(q.x - ln.x + dy, 5.5);
+            float a = cov(abs(u - 1.5) - 0.9) * cov(abs(dy) - 2.5) * 0.85;
             c = put(c, WHITE, a); ink = max(ink, a);
-        } else if (q.x >= x0) {
+        } else if (q.x < x0) {                            // the bar, its inner end cut on the slant
+            float a = cov(abs(dy) - 2.2) * cov(q.x + dy - (x0 - 3.0)) * cov(ln.x + 19.0 - (q.x + dy));
+            c = put(c, WHITE, a); ink = max(ink, a);
+        } else {
             float fade = smoothstep(x0, x0 + 60.0, q.x) * (1.0 - smoothstep(ln.y - 4.0, ln.y, q.x));
             float a = cov(abs(q.y - ln.z) - 1.2) * (0.35 + 0.65 * fade);
             c = put(c, WHITE, a); ink = max(ink, a);

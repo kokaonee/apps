@@ -10,7 +10,9 @@ gauges in the panels like BMW's sport displays: oil on the left, gearbox oil on 
 middle as an oval (mapLive). The scale outline is drawn here (CORNERS), the numbers set along it; the corner dials
 come from mview.json.
 """
-import json, math, os
+import json, math, os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import lc_scale_art as art
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LAYOUTS = os.path.join(HERE, '..', 'apps', 'cluster_themes', 'hud', 'layouts')
@@ -33,9 +35,12 @@ base = mv['widgets'][0]
 # outermost point x 104). SHAPE's radii equal RADII here, so solve_corners leaves the corners where they are.
 # Dec 3 2026, second pass: fitted to the outer line traced from the user's photo of BMW's view (least squares over the
 # corners and radii, the photo scaled so its top end, outermost point and bottom line meet ours; rms 3 px).
-SHAPE = [(842, 619, 0), (776, 619, 20), (752, 636, 20), (265, 636, 108), (159, 509, 570), (76, 346, 98), (274, 115, 484),
-         (742, 64, 0)]
-RADII = [0, 20, 20, 108, 570, 98, 484, 0]
+# Dec 14 2026 (BMW's M view, the user's M5 press photo): the line itself is BMW's curve now (tools/ref/lc_m5_curve.json,
+# EXACT below), drawn into the scale art; SHAPE is only the shader's approximation of it (glow, trail, the rev band's
+# extent): fitted to that curve (rms 3 px).
+SHAPE = [(842, 619, 0), (776, 619, 20), (752, 636, 20), (264.9, 636, 113), (158.4, 509.6, 520), (74.2, 338.0, 104),
+         (272.9, 113.1, 482), (742.5, 70.1, 0)]
+RADII = [0, 20, 20, 113, 520, 104, 482, 0]
 KEEP_Y = {1, 2, 3}       # the corners of the bottom lines stay at their height (level lines)
 
 # The two diagonal sides (30-120 and 150-210 km/h; the rev scale is the mirror) bow outwards a little (user, Nov 23
@@ -157,8 +162,8 @@ PIECES = pieces()
 TOTAL = sum(p[0] for p in PIECES)
 
 
-def at(s):
-    """The point and the inward normal (into the scale) at arc length s."""
+def at_a(s):
+    """The shader's approximation: the point and the inward normal (into the scale) at arc length s."""
     for L, pt, tg in PIECES:
         if s <= L or L == PIECES[-1][0] and pt is PIECES[-1][1]:
             h = max(0, min(1, s / L)); t = tg(h)
@@ -167,8 +172,8 @@ def at(s):
     return PIECES[-1][1](1), (0, 1)
 
 
-def s_at_x(x, y):
-    """Arc length of the line's point nearest (x, y)."""
+def s_at_x_a(x, y):
+    """The shader's approximation: arc length of the line's point nearest (x, y)."""
     best, bs, s0 = 1e9, 0, 0
     for L, pt, _ in PIECES:
         for k in range(201):
@@ -176,6 +181,27 @@ def s_at_x(x, y):
             if dd < best: best, bs = dd, s0 + L * k / 200
         s0 += L
     return bs
+
+
+# BMW's line exactly: the step by the middle (the approximation's first pieces, down to the bottom line), then the
+# traced curve; cut at the 330 km/h mark below
+_ref = json.load(open(os.path.join(HERE, 'ref', 'lc_m5_curve.json')))
+_step = []
+for L, pt, tg in PIECES[:4]:
+    for k in range(max(2, int(L * 2))):
+        _step.append(pt(k / max(2, int(L * 2))))
+EXACT = art.Path(_step + _ref['points'])
+
+
+def at(s):
+    """The point and the inward normal (into the scale) at arc length s of BMW's line."""
+    p, n, _ = EXACT.at(s)
+    return p, n
+
+
+def s_at_x(x, y):
+    """Arc length of BMW's line's point nearest (x, y)."""
+    return EXACT.s_of(x, y)
 
 
 # 0 on the bottom line at x 520 (30 then still on it, as BMW's; the marks miss the corners), the top mark (330 km/h, 200 mph, 8000 rpm) 30 px before the end (clear of the line's fade)
@@ -191,7 +217,7 @@ def _outermost():
 # two rates (the shader's u_knot): 0 on the bottom line at x 405 (photo), 120 km/h at the outermost point, 330 30 px before the end
 KNOT = 120 / 330
 _s1 = TOTAL - 30
-scale = [round(s_at_x(405, 636), 1), round(_s1, 1), round(_outermost(), 1), KNOT]
+scale = [round(s_at_x_a(405, 636), 1), round(_s1, 1), round(_outermost(), 1), KNOT]
 
 
 # Dec 3 2026: BMW's numbered marks traced from the user's photo laid over this layout (the photo scaled as the outline,
@@ -208,12 +234,14 @@ OEM_MARKS = [((402, 635), (465, 604)), ((281, 623), (350, 596)), ((200, 547), (2
 OEM_LABELS = [(473, 580), (365, 582), (297, 519), (239, 435), (203, 355), (252, 278), (323, 221), (387, 173), (470, 149),
               (561, 131), (652, 125), (737, 117)]
 LABEL_VEC = [(lx - e[0], ly - e[1]) for (lx, ly), (b, e) in zip(OEM_LABELS, OEM_MARKS)]
+EXACT = EXACT.cut(EXACT.s_of(*OEM_MARKS[-1][0]))       # the line ends at the 330 mark (its notch at the end)
 SCALE_TABLE = [round(s_at_x(*b), 1) for b, e in OEM_MARKS]
+SCALE_TABLE_A = [round(s_at_x_a(*b), 1) for b, e in OEM_MARKS]      # the same marks on the shader's approximation
 TICK_VEC = []
 for (b, e), sk in zip(OEM_MARKS, SCALE_TABLE):
     (px, py), _ = at(sk)
     TICK_VEC.append([round(e[0] - px, 1), round(e[1] - py, 1)])
-scale = [SCALE_TABLE[0], SCALE_TABLE[-1], 0, 0]
+scale = [SCALE_TABLE_A[0], SCALE_TABLE_A[-1], 0, 0]
 
 
 def scale_s(f):
@@ -256,6 +284,39 @@ def chevron_x(y):
     return max(e1, e2) + hk * hk * PANEL_ROUND * 0.25
 
 
+# the scale art and the needles' axis (lc_scale_art), drawn from BMW's line, the marks' table and the marks' ends
+def _marks(n, steps):
+    """(numbered marks [(s, end or None)], minor marks [s]) for n numbers apart, steps each."""
+    big, small = [], []
+    for j in range(n * steps + 1):
+        f = j / (n * steps); s = scale_s(f)
+        if j % steps: small.append(s); continue
+        k = j // steps
+        (x, y), _ = at(s); tv = tick_vec(f)
+        big.append((s, None if k in (0, n) else (x + tv[0], y + tv[1])))
+    return big, small
+
+
+_xs = EXACT.P[:, 0]; _ys = EXACT.P[:, 1]
+ART_BOX = [int(_xs.min()) - 12, int(_ys.min()) - 12, 0, 0]
+ART_BOX[2] = int(math.ceil(_xs.max())) + 14 - ART_BOX[0]; ART_BOX[3] = min(660, int(math.ceil(_ys.max())) + 12) - ART_BOX[1]
+ART = {}
+for name, (n, steps) in (('kmh', (11, 3)), ('mph', (10, 2)), ('rpm', (8, 2))):
+    cv = art.Canvas(ART_BOX); art.draw_scale(cv, EXACT, *_marks(n, steps)); ART[name] = art.pack(cv.r8())
+cv = art.Canvas(ART_BOX); art.draw_scale(cv, EXACT, [], [], band=True); ART['band'] = art.pack(cv.r8())
+NEEDLE_LUT = []
+for j in range(241):
+    f = j / 240; s = scale_s(f); (x, y), _ = at(s); tv = tick_vec(f)
+    (bx, by), (dx, dy) = art.needle_axis(EXACT, s, (x + tv[0], y + tv[1]))
+    NEEDLE_LUT.append([round(bx, 2), round(by, 2), round(dx, 4), round(dy, 4), round(s_at_x_a(x, y), 1)])
+SCALES = os.path.join(HERE, '..', 'apps', 'cluster_themes', 'hud', 'scales')
+os.makedirs(SCALES, exist_ok=True)
+with open(os.path.join(SCALES, 'livecockpit.json'), 'w') as f:
+    json.dump(dict(_about='Live Cockpit scale art (R8, zlib + base64, left frame; the rev scale is drawn mirrored), '
+                   'from tools/gen_livecockpit.py / lc_scale_art.py.', box=ART_BOX, **ART), f)
+    f.write('\n')
+
+
 def mirror(w):
     w = dict(w)
     w['x'] = W - w['x'] - w['w']
@@ -272,9 +333,12 @@ widgets = [{
     'line': [296, 700, 410, START_X],        # under the speed; no bottom line beyond the scale's own
     'lineR': [296, 690, 410],                # under the gear (left frame, mirrored)
     'bar': BAR, 'bar2': BAR2,
-    'panel': PANEL,
+    # BMW's M view: black inside, no grey panels (their chevron edges still place the bracket gauges and the map window)
+    'panel': PANEL[:3] + [0],
+    # the scale art (lines, marks: hud/scales/livecockpit.json), the marks' table on the shader's approximation (glow,
+    # trail, rev band) and the needles' axis per 1/240 of the scale (hud.js lcpNeedle)
+    'art': 'livecockpit', 'scaleTable': SCALE_TABLE_A, 'needle': NEEDLE_LUT,
     # the map window: the whole middle between the panels' chevron edges, faded at the edges (BMW's own map view)
-    'tickLean': TICK_LEAN, 'scaleTable': SCALE_TABLE, 'tickVec': TICK_VEC,
     'hole': [500, HOLE_T, 920, HOLE_B - HOLE_T], 'holeWhen': 'mapUp', 'holeInset': 0, 'holeChevron': 45, 'panelRound': PANEL_ROUND,
 }]
 
