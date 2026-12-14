@@ -2438,7 +2438,7 @@ class HudApp {
             c = this._clientAt(this._connOf(w));
             const base = { target: this.target, klass: w.class || 'content', z: w.z || 0, x: w.x, y: w.y, w: w.w, h: w.h };
             if (IMAGE_TYPES[w.type]) ref = c.image(Object.assign({ iw: w.w, ih: w.h }, w.type === 'nav' ? this._navImage(w) : null, base));
-            else ref = c.effect(Object.assign({ fs: w.type === 'swatch' ? calibration.SWATCH : w.type === 'atext' && w.prop ? shaders.atextp : w.type === 'lcp' && w.test && shaders.lcpTest(w.test) ? shaders.lcpTest(w.test).fs : shaders[w.type] }, base));
+            else ref = c.effect(Object.assign({ fs: w.type === 'swatch' ? calibration.SWATCH : w.type === 'atext' && w.prop ? shaders.atextp : shaders[w.type] }, base));
             if (!ref) { this.log.warn('widget "' + w.id + '": layer refused'); return; }
             this.placed.push({ c, ref, x: w.x, y: w.y, w: w.w, h: w.h });
         }
@@ -2495,6 +2495,8 @@ class HudApp {
             c.uniform(ref, 'u_road', w.road ? [w.road[0], w.road[1], 0, 1] : [0, 1, 0, 0]);
         } else if (w.type === 'lcp') {
             this._lcpSetup(c, ref, w);
+        } else if (w.type === 'lcpart') {
+            this._lcpArtSetup(c, ref, w);
         } else if (w.type === 'mview') {
             // the left scale's line: the points where its pieces meet (layer px), each piece straight or an arc ("arcs":
             // [centre x, y, radius, sweep radians], radius 0 = straight), and the arc length at each point (the shader
@@ -2829,54 +2831,75 @@ class HudApp {
     }
 
     /**
-     * Live Cockpit's scale art (hud/scales/<art>.json, tools/lc_scale_art.py): three R8 assets per connection, kept
-     * like the glyph atlases (the speed scale in the unit shown, the rev scale, the rev band's place), bound to the lcp
-     * layer. Returns the box they cover (layer px, left frame) or null (no art: the layer draws without the line).
+     * Live Cockpit's scale art layer (shaders.js LCPART, one a side, over the lcp layer): its R8 image composed here from
+     * hud/scales/<art>.json (tools/lc_scale_art.py: the speed scale in the unit shown or the rev scale and the rev
+     * band's place at ART box, the corner dial at its dialBox, all left frame) into the widget's box: 0..84 white,
+     * 85..169 red (the dial's reserve; the rev band from the redline on), 170..255 the dial's inner line and fill.
+     * Cached per connection like the glyph atlases.
      */
-    _lcpArt(c, ref, w, unit) {
+    _lcpArtTex(w, redLine) {
         const file = w.art && hudData.json('scales/' + w.art + '.json');
         if (!file || !file.box) { this.log.warn('Live Cockpit: scale art "' + w.art + '" missing'); return null; }
-        const [, , bw, bh] = file.box;
-        const ci = this.clients.indexOf(c);
-        // TEST (Dec 14 2026, KOMBI restart): a cut-down shader (shaders.lcpTest) has only some of the samplers
-        const tv = w.test && shaders.lcpTest(w.test), has = (u) => !tv || tv.samplers.indexOf(u) >= 0;
-        if (tv) this.log.info('Live Cockpit TEST ' + w.test + ': samplers ' + (tv.samplers.join(', ') || 'none'));
-        [['u_artS', unit], ['u_artR', 'rpm'], ['u_band', 'band']].filter(([u]) => has(u)).forEach(([u, k]) => {
-            const key = ci + ':art:' + w.art + ':' + k;
-            let a = this.atlases.get(key);
-            if (!a) {
-                const buf = zlib.inflateSync(Buffer.from(file[k] || '', 'base64'));
-                if (buf.length !== bw * bh) { this.log.warn('Live Cockpit: scale art "' + k + '" has the wrong size'); return; }
-                const aref = c.asset({ target: this.target, format: 'r8', w: bw, h: bh, sampling: 'bilinear' });
-                if (!aref) { this.log.warn('Live Cockpit: scale art asset refused (' + bw + 'x' + bh + ')'); return; }
-                c.pixels(aref, null, buf);
-                a = { ref: aref, bytes: bw * bh * 2 };
-                this.atlases.set(key, a);
-                this.log.info('Live Cockpit scale art "' + k + '": ' + bw + 'x' + bh + ' R8 asset, ' + mib(a.bytes) + ' of pixel memory');
+        const W = w.w, H = w.h, bx = w.artBox[0], by = w.artBox[1];
+        const out = Buffer.alloc(W * H, 0);
+        const r8 = (k, n) => { const b = file[k] ? zlib.inflateSync(Buffer.from(file[k], 'base64')) : null; return b && b.length === n ? b : null; };
+        const [ax, ay, aw, ah] = file.box;
+        const rev = w.side === 'r', us = this.setting('units') === 'us';
+        const sc = r8(rev ? 'rpm' : us ? 'mph' : 'kmh', aw * ah), band = rev ? r8('band', aw * ah) : null;
+        if (!sc) { this.log.warn('Live Cockpit: scale art has the wrong size'); return null; }
+        const put = (x, y, kind, v) => {      // kind 0 white, 1 red, 2 fill; the stronger wins (white and red over fill)
+            if (x < 0 || y < 0 || x >= W || y >= H || v <= 0) return;
+            const i = y * W + x, o = out[i], ok = o >= 170 ? 2 : o >= 85 ? 1 : 0, ov = ok === 2 ? (o - 170) / 85 : ok === 1 ? (o - 85) / 84 : o / 84;
+            if (o && (kind === 2 ? ok !== 2 || ov >= v : ok !== 2 && ov >= v)) return;
+            out[i] = kind === 2 ? 170 + Math.round(v * 85) : kind === 1 ? 85 + Math.round(v * 84) : Math.round(v * 84);
+        };
+        // the band from the redline on (rev side): beyond the redline's needle line, on the end's side
+        const beyond = (px, py) => {
+            if (!redLine) return false;
+            const [rx, ry, dx, dy] = redLine, e = w.scaleEnd || [0, 0];
+            const se = dx * (e[1] - ry) - dy * (e[0] - rx), sp = dx * (py - ry) - dy * (px - rx);
+            return se * sp > 0;
+        };
+        for (let y = 0; y < ah; y++) for (let x = 0; x < aw; x++) {
+            const X = x + ax - bx, Y = y + ay - by, i = y * aw + x;
+            const b = band ? band[i] / 255 : 0;
+            if (b > 0 && beyond(x + ax + 0.5, y + ay + 0.5)) put(X, Y, 1, b);
+            else put(X, Y, 0, sc[i] / 255);
+        }
+        if (file.dialBox) {
+            const [dx0, dy0, dw, dh] = file.dialBox, d = r8('dial', dw * dh * 4);
+            if (d) for (let y = 0; y < dh; y++) for (let x = 0; x < dw; x++) {
+                const i = (y * dw + x) * 4, X = x + dx0 - bx, Y = y + dy0 - by;
+                put(X, Y, 2, d[i + 2] / 255); put(X, Y, 0, d[i] / 255); put(X, Y, 1, d[i + 1] / 255);
             }
-            c.bind(ref, u, a.ref);
-        });
-        // the corner dial (both sides: the battery's is the fuel dial mirrored): RGBA8, white and red lines, the inner
-        // line and fill, the level from which they show
-        if (!has('u_dialArt')) c.uniform(ref, 'u_dialBox', [0, 0, 0, 0]);
-        else if (file.dialBox) {
-            const [, , dw, dh] = file.dialBox;
-            const key = ci + ':art:' + w.art + ':dial';
-            let a = this.atlases.get(key);
-            if (!a) {
-                const buf = zlib.inflateSync(Buffer.from(file.dial || '', 'base64'));
-                const aref = buf.length === dw * dh * 4 && c.asset({ target: this.target, format: 'rgba8', w: dw, h: dh, sampling: 'bilinear' });
-                if (aref) {
-                    c.pixels(aref, null, buf);
-                    a = { ref: aref, bytes: dw * dh * 8 };
-                    this.atlases.set(key, a);
-                    this.log.info('Live Cockpit dial art: ' + dw + 'x' + dh + ' RGBA8 asset, ' + mib(a.bytes) + ' of pixel memory');
-                } else this.log.warn('Live Cockpit: dial art missing or refused');
-            }
-            if (a) c.bind(ref, 'u_dialArt', a.ref);
-            c.uniform(ref, 'u_dialBox', [file.dialBox[0] - w.x, file.dialBox[1] - w.y, dw, dh]);
-        } else c.uniform(ref, 'u_dialBox', [0, 0, 0, 0]);
-        return file.box;
+        }
+        return out;
+    }
+
+    _lcpArtSetup(c, ref, w) {
+        const ci = this.clients.indexOf(c), lcp = this.widgets.get(w.lcp || 'lcp');
+        const lut = lcp && Array.isArray(lcp.w.needle) ? lcp.w.needle : [];
+        const [redFrom] = this._redMarks(MVIEW_RPM);
+        const red = w.side === 'r' && lut.length > 1 ? lcpNeedle(lut, redFrom) : null;
+        const key = ci + ':lcpart:' + w.id + ':' + this.setting('units') + ':' + (red ? redFrom.toFixed(4) : '');
+        let a = this.atlases.get(key);
+        if (!a) {
+            const buf = this._lcpArtTex(w, red);
+            if (!buf) return;
+            const aref = c.asset({ target: this.target, format: 'r8', w: w.w, h: w.h, sampling: 'nearest' });
+            if (!aref) { this.log.warn('Live Cockpit: scale art asset refused (' + w.w + 'x' + w.h + ')'); return; }
+            c.pixels(aref, null, buf);
+            a = { ref: aref, bytes: w.w * w.h * 2 };
+            this.atlases.set(key, a);
+            this.log.info('Live Cockpit scale art ' + w.id + ': ' + w.w + 'x' + w.h + ' R8 asset, ' + mib(a.bytes) + ' of pixel memory');
+        }
+        c.bind(ref, 'u_art', a.ref);
+        const bx = w.artBox[0], by = w.artBox[1], e = w.scaleEnd || [0, 0];
+        const bandLen = red ? Math.abs(red[2] * (e[1] - red[1]) - red[3] * (e[0] - red[0])) : 0;
+        c.uniform(ref, 'u_size', [w.w, w.h, w.side === 'r' ? 1 : 0, bandLen]);
+        c.uniform(ref, 'u_band', red ? [red[0] - bx, red[1] - by, red[2], red[3]] : [0, 0, 0, 0]);
+        c.uniform(ref, 'u_nd', [0, 0, 0, 0]);
+        c.uniform(ref, 'u_dn', [0, 0, 0, 0]);
     }
 
     /** Live Cockpit's layer uniforms (shaders.js lcp; packed tight, see there). */
@@ -2906,9 +2929,6 @@ class HudApp {
         c.uniform(ref, 'u_skv', sk, { type: 'vec4' });
         // the needles' axis per 1/240 of the scale (the generator's, on BMW's exact line) and the scale art
         w._lcpGeo = { st, lut: Array.isArray(w.needle) ? w.needle : [] };
-        const us = this.setting('units') === 'us';
-        const box = this._lcpArt(c, ref, w, us ? 'mph' : 'kmh');
-        c.uniform(ref, 'u_artBox', box ? [box[0] - w.x, box[1] - w.y, box[2], box[3]] : [0, 0, 1, 1]);
         const [redFrom] = this._redMarks(MVIEW_RPM);
         c.uniform(ref, 'u_misc', [0, redFrom, st.length, isNum(w.panelRound) ? w.panelRound : 0]);
         const lr = w.lineR || [0, 0, 0], tr = w.tray, br = w.bar;
@@ -3350,6 +3370,17 @@ class HudApp {
             x.c.uniform(x.ref, 'u_rpm', [vals[1]]);
             x.c.uniform(x.ref, 'u_fuel', [vals[2]]);
             x.c.uniform(x.ref, 'u_oil', [vals[3]]);
+        } else if (w.type === 'lcpart') {
+            const lcp = this.widgets.get(w.lcp || 'lcp'), nd = lcp && lcp.w._lcpNd && lcp.w._lcpNd[w.side === 'r' ? 'r' : 'l'];
+            if (!nd) return;
+            const bx = w.artBox[0], by = w.artBox[1];
+            const m = nd[0] ? [nd[0][0] - bx, nd[0][1] - by, nd[0][2], nd[0][3]] : [0, 0, 0, 0];
+            const d = nd[1] ? [nd[1][0] - bx, nd[1][1] - by, nd[1][2], nd[1][3]] : [0, 0, 0, 0];
+            const key = m.join(',') + '|' + d.join(',');
+            if (!force && key === x.last) return;
+            x.last = key;
+            x.c.uniform(x.ref, 'u_nd', m);
+            x.c.uniform(x.ref, 'u_dn', d);
         } else if (w.type === 'lcp') {
             const us = this.setting('units') === 'us';
             const sp = this._raw('speed'), rpm = this._raw('rpm'), fuel = this._raw('fuel'), soc = this._raw('hvSoc');
@@ -3366,19 +3397,15 @@ class HudApp {
             const key = vals.join('|');
             if (!force && key === x.last) return;
             x.last = key;
-            x.c.uniform(x.ref, 'u_val', vals.slice(0, 4));
             const geo = w._lcpGeo;
-            if (geo) {   // the needles: point on the line and direction (along the traced mark at that value); arc lengths
+            if (geo) {   // the needles (the lcpart layers draw them): point on the line and direction; arc lengths for the glow
                 const nS = lcpNeedle(geo.lut, vals[0]), nR = lcpNeedle(geo.lut, vals[1]);
-                x.c.uniform(x.ref, 'u_ndS', nS.slice(0, 4));
-                x.c.uniform(x.ref, 'u_ndR', nR.slice(0, 4));
                 const b2 = w.bar2 || [0, 0];
                 x.c.uniform(x.ref, 'u_b2sv', [b2[0], b2[1], nS[4], nR[4]]);
                 // the corner dials' needles (fuel, battery): from the dial's table, none while unknown
                 const dl = Array.isArray(w.dialNeedle) ? w.dialNeedle : [];
-                const dn = (v) => (isNum(v) && v >= 0 && dl.length > 1 ? lcpNeedle(dl.map((e) => e.concat([0])), v).slice(0, 4) : [0, 0, 0, 0]);
-                x.c.uniform(x.ref, 'u_dnL', dn(vals[2]));
-                x.c.uniform(x.ref, 'u_dnR', dn(vals[3]));
+                const dn = (v) => (isNum(v) && v >= 0 && dl.length > 1 ? lcpNeedle(dl.map((e) => e.concat([0])), v).slice(0, 4) : null);
+                w._lcpNd = { l: [nS.slice(0, 4), dn(vals[2])], r: [nR.slice(0, 4), dn(vals[3])] };
             }
             x.c.uniform(x.ref, 'u_barV', vals.slice(4, 8));
             x.c.uniform(x.ref, 'u_barV2', vals.slice(8, 12));

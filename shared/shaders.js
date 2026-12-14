@@ -1814,18 +1814,8 @@ uniform vec4 u_cb[6];      // its start point x, y and end point x, y
 uniform vec4 u_cc[2];      // arc length at each corner's start (0..5), at the scale's 0, the line's whole length
 uniform vec4 u_ends;       // the line's bottom end x, y and top end x, y
 uniform vec4 u_skv[3];     // the arc lengths of the numbered marks (BMW's traced from a photo), 4 a row; values evenly between
-uniform sampler2D u_artS;  // the scale art (Dec 14 2026, BMW's M view: line, outer line, marks, notches, the soft lines to
-uniform sampler2D u_artR;  // the numbers; R8, coverage x brightness, left frame) for the speed and the rev scale, and the
-uniform sampler2D u_band;  // rev band's place (the outer line); drawn by tools/lc_scale_art.py
-uniform vec4 u_artBox;     // where they lie: x, y, w, h (layer px, left frame)
-uniform sampler2D u_dialArt;  // the corner dial (fuel; the battery mirrored): r its white lines, g the red ones, b the inner
-                              // line and fill (shown on the needle's empty side)
-uniform vec4 u_dialBox;    // where they lie (layer px, left frame)
-uniform vec4 u_dnL;        // the fuel dial's needle: start x, y, direction (unit; 0 = none); u_dnR the battery's
-uniform vec4 u_dnR;
-uniform vec4 u_ndS;        // the speed needle: point on the line, direction (unit); u_ndR the rev needle (from hud.js)
-uniform vec4 u_ndR;
-uniform vec4 u_val;        // speed 0..1, rpm 0..1, fuel 0..1, hybrid battery 0..1 (< 0: unknown, no mark)
+// No samplers here (Dec 14 2026: with any texture lookup in this layer the KOMBI restarts, even one blank 4x4 image):
+// the scale art, the corner dials and the needles are the lcpart layers' (LCPART) above this one.
 uniform vec4 u_misc;       // unused, redline 0..1 of the rev scale, numbered marks in u_skv, the chevron tip's rounding (px)
 uniform vec4 u_ang;        // x, y unused; the bar value where a
                            // temperature bar starts to warm up from blue and where it is fully red
@@ -1954,12 +1944,6 @@ void main() {
             c = bracket(c, inner, q.y, u_b2sv.x, u_b2sv.x + u_b2sv.y, u_bar.z, u_bar.w, right ? u_barV2.y : u_barV2.x, right ? u_barV2.w : u_barV2.z, right ? u_heat.w : u_heat.z);
     }
 
-    // the scale art (line, marks, numbers' soft lines), and where the rev band goes
-    vec2 tuv = (q - u_artBox.xy) / u_artBox.zw;
-    float inBox = step(0.0, tuv.x) * step(tuv.x, 1.0) * step(0.0, tuv.y) * step(tuv.y, 1.0);
-    float art = (right ? texture2D(u_artR, tuv).r : texture2D(u_artS, tuv).r) * inBox;
-    float band = texture2D(u_band, tuv).r * inBox;
-
     if (best < 160.0) {
         // the warm trail from 0 up to the value, brightest by the needle and by the line
         if (s >= s0 - 6.0 && s <= sv && sd > 0.0 && sd < 70.0) {
@@ -1975,45 +1959,6 @@ void main() {
             float glow = exp(-abs(s - sv) / 48.0) * (1.0 - smoothstep(12.0, 100.0, sd)) * smoothstep(s0 - 90.0, s0 - 30.0, s);
             c = put(c, RED, sq * glow * 0.95);
             c = put(c, RED * 0.4, glow * 0.22);
-        }
-        c = put(c, WHITE, art);
-        // the rev scale from the redline on: a thin band just outside the line, orange turning red (calm, no dashes)
-        if (right && f >= u_misc.y - 0.01 && f <= 1.0) {
-            float zt = clamp((f - u_misc.y) / max(1.0 - u_misc.y, 0.001), 0.0, 1.0);
-            vec3 zc = mix(vec3(1.0, 0.42, 0.08), RED, smoothstep(0.3, 0.7, zt));
-            float ends2 = smoothstep(u_misc.y - 0.01, u_misc.y + 0.005, f);
-            c = put(c, zc, band * ends2 * 0.95);
-        }
-        // the needle: an orange-red bar from just outside the line inwards on its mark's axis there, soft glow
-        {
-            vec4 nd = right ? u_ndR : u_ndS;
-            vec2 n0 = nd.xy - nd.zw * 9.0, n1 = nd.xy + nd.zw * 52.0;
-            vec2 pa = q - n0, ba = n1 - n0;
-            float hseg = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
-            float dn = length(pa - ba * hseg), fade = 1.0 - smoothstep(0.85, 1.0, hseg);
-            c = put(c, NEEDLE * 0.6, exp(-dn / 5.0) * fade * 0.35);
-            c = put(c, NEEDLE, cov(dn - 2.6) * fade);
-        }
-    }
-
-    // the corner dial (BMW's M view): fuel on the left, the hybrid battery mirrored on the right; the inner line and its
-    // dark fill lit from empty up to the needle, a red bar from the inner line pointing right
-    vec2 duv = (q - u_dialBox.xy) / u_dialBox.zw;
-    if (duv.x >= 0.0 && duv.x <= 1.0 && duv.y >= 0.0 && duv.y <= 1.0) {
-        vec4 da = texture2D(u_dialArt, duv);
-        vec4 dn = right ? u_dnR : u_dnL;
-        if (dot(dn.zw, dn.zw) > 0.25)
-            c = put(c, vec3(0.62, 0.66, 0.72), da.b * cov(dn.w * (q.x - dn.x) - dn.z * (q.y - dn.y) + 2.5));
-        c = put(c, WHITE, da.r);
-        c = put(c, RED, da.g);
-        if (dot(dn.zw, dn.zw) > 0.25) {
-            vec2 pa = q - dn.xy, ba = dn.zw * 58.0;
-            float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0), u = dot(pa, dn.zw);
-            float d = length(pa - ba * h), e = abs(dn.z * pa.y - dn.w * pa.x);
-            float fade = 1.0 - smoothstep(0.82, 1.0, h);
-            c = put(c, RED * 0.6, exp(-d / 5.0) * 0.3 * fade);
-            c = put(c, mix(vec3(0.92, 0.02, 0.08), vec3(1.0, 0.2, 0.18), smoothstep(3.2, 0.5, e)),
-                    cov(e - 3.2) * cov(-u) * fade);
         }
     }
 
@@ -2079,25 +2024,63 @@ void main() {
 }
 `;
 
-// TEST (Dec 14 2026, the KOMBI restarts as soon as Live Cockpit's lcp layer shows, with or without its images): the lcp
-// shader cut down, to find the part. tex0: no samplers (every texture2D 0); tex1: one sampler (u_artS for every
-// lookup); tex2: two (u_artS, u_artR); min: tex0 without the corner dial and the speed/gear line. Remove once found.
-const LCP_SAMPLERS = ['u_artS', 'u_artR', 'u_band', 'u_dialArt'];
-function lcpTest(name) {
-    const keep = { tex0: [], min: [], tex1: ['u_artS'], tex2: ['u_artS', 'u_artR'] }[name];
-    if (!keep) return null;
-    let fs = LCP;
-    LCP_SAMPLERS.forEach((u) => {
-        if (keep.indexOf(u) >= 0) return;
-        fs = fs.replace(new RegExp('uniform sampler2D ' + u + ';'), '');
-        fs = fs.split('texture2D(' + u + ',').join(keep.length ? 'texture2D(u_artS,' : 'tex0(');
-    });
-    if (!keep.length) fs = fs.replace('float cov(float d)', 'vec4 tex0(vec2 uv) { return vec4(0.0); }\nfloat cov(float d)');
-    if (name === 'min') {
-        const a = fs.indexOf('    // the corner dial (BMW'), b = fs.indexOf('    // the bottom line, on from');
-        fs = fs.slice(0, a) + fs.slice(b);
-    }
-    return { fs, samplers: keep };
-}
+const LCPART = `// Live Cockpit's scale art over the lcp layer, one layer a side (the rev side mirrored): BMW's M view line, outer line,
+// marks, notches and soft lines, the corner dial, drawn by tools/lc_scale_art.py and composed by hud.js (_lcpArtTex)
+// into one R8 image, 1:1 (sampled nearest): 0..84 white, 85..169 red (the corner dial's reserve; on the rev side the
+// band from the redline on, orange turning red), 170..255 the corner dial's inner line and fill (lit from empty up to
+// its needle). Over it the needles: the scale's, and the corner dial's red bar. Kept like the glyph layers (small
+// shader, one sampler): the KOMBI restarted with the same lookups in the big lcp layer (Dec 14 2026).
+precision highp float;
+varying vec2 v_uv;
+uniform sampler2D u_art;
+uniform vec4 u_size;       // w, h (px), mirrored (1: the rev side), the band's length from the redline (px)
+uniform vec4 u_nd;         // the scale's needle: point on the line, direction inwards (box px, left frame; 0: none)
+uniform vec4 u_dn;         // the corner dial's needle: root on its inner line, direction (0: none)
+uniform vec4 u_band;       // the redline's needle: point, direction (the band's start)
 
-module.exports = { lcpTest, shiftbar: SHIFTBAR, arc: ARC, revbar: REVBAR, lights: LIGHTS, fill: FILL, box: BOX, grid: GRID, segbar: SEGBAR, mdash: MDASH, mtach: MTACH, sdash: SDASH, boxes: BOXES, atext: ATEXT, atextp: ATEXTP, meter: METER, gmeter: GMETER, revarc: REVARC, tiles: TILES, ribbon: RIBBON, deco: DECO, mview: MVIEW, vdash: VDASH, lcp: LCP };
+const vec3 WHITE = vec3(0.92, 0.93, 0.95);
+const vec3 RED = vec3(0.95, 0.1, 0.12);
+const vec3 NEEDLE = vec3(1.0, 0.1, 0.07);
+
+float cov(float d) { return clamp(0.5 - d, 0.0, 1.0); }
+vec4 over(vec4 a, vec3 c, float k) { return vec4(a.rgb * (1.0 - k) + c * k, a.a * (1.0 - k) + k); }
+
+void main() {
+    vec2 p = v_uv * u_size.xy;
+    vec2 q = u_size.z > 0.5 ? vec2(u_size.x - p.x, p.y) : p;
+    float v = floor(texture2D(u_art, q / u_size.xy).r * 255.0 + 0.5);
+    vec4 o = vec4(0.0);
+    if (v < 84.5) o = over(o, WHITE, v / 84.0);
+    else if (v < 169.5) {
+        float k = (v - 85.0) / 84.0;
+        vec3 col = RED;
+        if (dot(u_band.zw, u_band.zw) > 0.25 && q.y < 370.0) {
+            float d = abs(u_band.z * (q.y - u_band.y) - u_band.w * (q.x - u_band.x));
+            col = mix(vec3(1.0, 0.42, 0.08), RED, smoothstep(0.3, 0.7, d / max(u_size.w, 1.0)));
+            k *= 0.95;
+        }
+        o = over(o, col, k);
+    } else if (dot(u_dn.zw, u_dn.zw) > 0.25) {
+        o = over(o, vec3(0.62, 0.66, 0.72), (v - 170.0) / 85.0 * cov(u_dn.w * (q.x - u_dn.x) - u_dn.z * (q.y - u_dn.y) + 2.5));
+    }
+    if (dot(u_dn.zw, u_dn.zw) > 0.25) {     // the dial's needle: a red bar from its inner line
+        vec2 pa = q - u_dn.xy, ba = u_dn.zw * 58.0;
+        float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0), u = dot(pa, u_dn.zw);
+        float d = length(pa - ba * h), e = abs(u_dn.z * pa.y - u_dn.w * pa.x);
+        float fade = 1.0 - smoothstep(0.82, 1.0, h);
+        o = over(o, RED * 0.6, exp(-d / 5.0) * 0.3 * fade);
+        o = over(o, mix(vec3(0.92, 0.02, 0.08), vec3(1.0, 0.2, 0.18), smoothstep(3.2, 0.5, e)), cov(e - 3.2) * cov(-u) * fade);
+    }
+    if (dot(u_nd.zw, u_nd.zw) > 0.25) {     // the scale's needle: a red bar from just outside the line inwards, soft glow
+        vec2 n0 = u_nd.xy - u_nd.zw * 9.0, n1 = u_nd.xy + u_nd.zw * 52.0;
+        vec2 pa = q - n0, ba = n1 - n0;
+        float hseg = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
+        float dn = length(pa - ba * hseg), fade = 1.0 - smoothstep(0.85, 1.0, hseg);
+        o = over(o, NEEDLE * 0.6, exp(-dn / 5.0) * fade * 0.35);
+        o = over(o, NEEDLE, cov(dn - 2.6) * fade);
+    }
+    gl_FragColor = o.a > 0.001 ? vec4(o.rgb / o.a, o.a) : vec4(0.0);
+}
+`;
+
+module.exports = { shiftbar: SHIFTBAR, arc: ARC, revbar: REVBAR, lights: LIGHTS, fill: FILL, box: BOX, grid: GRID, segbar: SEGBAR, mdash: MDASH, mtach: MTACH, sdash: SDASH, boxes: BOXES, atext: ATEXT, atextp: ATEXTP, meter: METER, gmeter: GMETER, revarc: REVARC, tiles: TILES, ribbon: RIBBON, deco: DECO, mview: MVIEW, vdash: VDASH, lcp: LCP, lcpart: LCPART };

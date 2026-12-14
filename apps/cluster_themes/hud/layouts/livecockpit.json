@@ -2167,6 +2167,50 @@
       "panelRound": 140
     },
     {
+      "id": "lcp_art_l",
+      "type": "lcpart",
+      "class": "content",
+      "z": 2,
+      "x": 0,
+      "y": 50,
+      "w": 860,
+      "h": 600,
+      "art": "livecockpit",
+      "side": "l",
+      "lcp": "lcp",
+      "artBox": [
+        0,
+        50
+      ],
+      "scaleEnd": [
+        739.8,
+        72.2
+      ],
+      "conn": 1
+    },
+    {
+      "id": "lcp_art_r",
+      "type": "lcpart",
+      "class": "content",
+      "z": 2,
+      "x": 1060,
+      "y": 50,
+      "w": 860,
+      "h": 600,
+      "art": "livecockpit",
+      "side": "r",
+      "lcp": "lcp",
+      "artBox": [
+        0,
+        50
+      ],
+      "scaleEnd": [
+        739.8,
+        72.2
+      ],
+      "conn": 1
+    },
+    {
       "id": "spd_km0",
       "type": "text",
       "z": 5,

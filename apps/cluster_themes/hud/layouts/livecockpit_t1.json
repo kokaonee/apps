@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "name": "LC Test: keine Textur",
+  "name": "LC Test: ohne Skalenbild",
   "theme": "mdash",
   "mapLive": true,
   "_about": "TEST, cut from livecockpit.json by tools/gen_livecockpit.py.",
@@ -2164,8 +2164,7 @@
       "holeWhen": "mapUp",
       "holeInset": 0,
       "holeChevron": 45,
-      "panelRound": 140,
-      "test": "tex0"
+      "panelRound": 140
     },
     {
       "id": "spd_km0",

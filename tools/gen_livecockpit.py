@@ -364,6 +364,16 @@ widgets = [{
     'hole': [500, HOLE_T, 920, HOLE_B - HOLE_T], 'holeWhen': 'mapUp', 'holeInset': 0, 'holeChevron': 45, 'panelRound': PANEL_ROUND,
 }]
 
+# the scale art over the lcp layer (shaders.js LCPART), a layer a side: BMW's line, marks and soft lines, the corner
+# dial, the needles (Dec 14 2026: the KOMBI restarts with any texture lookup in the big lcp layer; small layers with one
+# image and a short shader, as the glyph layers, run)
+ART_LAYER = [0, 50, 860, 600]
+_end = [round(v, 1) for v in EXACT.at(EXACT.total)[0]]
+for side, x in (('l', ART_LAYER[0]), ('r', W - ART_LAYER[0] - ART_LAYER[2])):
+    widgets.append({'id': 'lcp_art_' + side, 'type': 'lcpart', 'class': 'content', 'z': 2, 'x': x, 'y': ART_LAYER[1],
+                    'w': ART_LAYER[2], 'h': ART_LAYER[3], 'art': 'livecockpit', 'side': side, 'lcp': 'lcp',
+                    'artBox': ART_LAYER[:2], 'scaleEnd': _end, 'conn': 1})
+
 # the scale numbers along the line, at their marks, set inwards past the long mark (30 px) by their own half size in
 # the direction of the line's normal (wide numbers sit further in on the steep sides)
 
@@ -523,15 +533,10 @@ with open(out, 'w') as f:
     f.write('\n')
 print('wrote', out, len(widgets), 'widgets, scale', scale)
 
-# TEST layouts (Dec 14 2026, the KOMBI restarts with 0.19.61/0.19.62 as soon as Live Cockpit's lcp layer shows): the same theme cut down,
-# to find the part that does it in the car. Remove once found.
-TESTS = [('livecockpit_t1', 'LC Test: keine Textur', lambda ws: [dict(w, test='tex0') if w['type'] == 'lcp' else w for w in ws]),
-         ('livecockpit_t2', 'LC Test: eine Textur', lambda ws: [dict(w, test='tex1') if w['type'] == 'lcp' else w for w in ws]),
-         ('livecockpit_t3', 'LC Test: zwei Texturen', lambda ws: [dict(w, test='tex2') if w['type'] == 'lcp' else w for w in ws]),
-         ('livecockpit_t4', 'LC Test: minimal', lambda ws: [dict(w, test='min') if w['type'] == 'lcp' else w for w in ws])]
-for slug, name, pick in TESTS:
-    t = dict(layout, name=name, widgets=pick(widgets))
-    t['_about'] = 'TEST, cut from livecockpit.json by tools/gen_livecockpit.py.'
-    with open(os.path.join(LAYOUTS, slug + '.json'), 'w') as f:
-        json.dump(t, f, indent=2, ensure_ascii=False)
-        f.write('\n')
+# TEST layout (Dec 14 2026): the same without the scale art layers, in case those still restart the KOMBI. Remove once
+# the art layers ran in the car.
+t = dict(layout, name='LC Test: ohne Skalenbild', widgets=[w for w in widgets if w['type'] != 'lcpart'])
+t['_about'] = 'TEST, cut from livecockpit.json by tools/gen_livecockpit.py.'
+with open(os.path.join(LAYOUTS, 'livecockpit_t1.json'), 'w') as f:
+    json.dump(t, f, indent=2, ensure_ascii=False)
+    f.write('\n')
