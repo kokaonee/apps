@@ -2838,6 +2838,23 @@ class HudApp {
         if (!file || !file.box) { this.log.warn('Live Cockpit: scale art "' + w.art + '" missing'); return null; }
         const [, , bw, bh] = file.box;
         const ci = this.clients.indexOf(c);
+        // TEST (Dec 14 2026, KOMBI restart with 0.19.61): "noArt" binds every sampler to one blank 4x4 R8 asset (no
+        // scale images, no RGBA8 dial); "noDial" leaves only the RGBA8 dial out. Remove once found.
+        if (w.test === 'noArt') {
+            const key = ci + ':art:blank';
+            let a = this.atlases.get(key);
+            if (!a) {
+                const aref = c.asset({ target: this.target, format: 'r8', w: 4, h: 4, sampling: 'bilinear' });
+                if (!aref) return null;
+                c.pixels(aref, null, Buffer.alloc(16, 0));
+                a = { ref: aref, bytes: 32 };
+                this.atlases.set(key, a);
+            }
+            ['u_artS', 'u_artR', 'u_band', 'u_dialArt'].forEach((u) => c.bind(ref, u, a.ref));
+            c.uniform(ref, 'u_dialBox', [0, 0, 0, 0]);
+            this.log.info('Live Cockpit TEST noArt: blank 4x4 R8 asset on every sampler');
+            return file.box;
+        }
         [['u_artS', unit], ['u_artR', 'rpm'], ['u_band', 'band']].forEach(([u, k]) => {
             const key = ci + ':art:' + w.art + ':' + k;
             let a = this.atlases.get(key);
@@ -2855,7 +2872,12 @@ class HudApp {
         });
         // the corner dial (both sides: the battery's is the fuel dial mirrored): RGBA8, white and red lines, the inner
         // line and fill, the level from which they show
-        if (file.dialBox) {
+        if (w.test === 'noDial') {
+            const b = this.atlases.get(ci + ':art:' + w.art + ':band');
+            if (b) c.bind(ref, 'u_dialArt', b.ref);
+            c.uniform(ref, 'u_dialBox', [0, 0, 0, 0]);
+            this.log.info('Live Cockpit TEST noDial: no RGBA8 dial asset');
+        } else if (file.dialBox) {
             const [, , dw, dh] = file.dialBox;
             const key = ci + ':art:' + w.art + ':dial';
             let a = this.atlases.get(key);
@@ -2866,6 +2888,7 @@ class HudApp {
                     c.pixels(aref, null, buf);
                     a = { ref: aref, bytes: dw * dh * 8 };
                     this.atlases.set(key, a);
+                    this.log.info('Live Cockpit dial art: ' + dw + 'x' + dh + ' RGBA8 asset, ' + mib(a.bytes) + ' of pixel memory');
                 } else this.log.warn('Live Cockpit: dial art missing or refused');
             }
             if (a) c.bind(ref, 'u_dialArt', a.ref);
