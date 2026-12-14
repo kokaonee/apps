@@ -2,7 +2,7 @@
   "id": "cluster_themes",
   "title": "Cluster Themes",
   "description": "Redraws the instrument cluster: GT3 race dash, M-style, M view, Live Cockpit (with hybrid battery, oil and gearbox gauges), Vector (with a music panel), Sport, Minimal, Track, Drag, Rally, Retro 80s, Cruise, Dyno (BMW-coloured readout tiles) or Ribbon (with holiday editions), with shift lights, boost, temps, tyres, a G-meter and a 0-60 timer",
-  "version": "0.19.62",
+  "version": "0.19.63",
   "vendor": "custom",
   "loggingId": "OAC1",
   "autostart": true,
@@ -157,15 +157,19 @@
         ],
         [
           "livecockpit_t1",
-          "LC Test: ohne Eckanzeigen"
+          "LC Test: keine Textur"
         ],
         [
           "livecockpit_t2",
-          "LC Test: ohne Bilder"
+          "LC Test: eine Textur"
         ],
         [
           "livecockpit_t3",
-          "LC Test: nur Skala"
+          "LC Test: zwei Texturen"
+        ],
+        [
+          "livecockpit_t4",
+          "LC Test: minimal"
         ],
         [
           "vector",
@@ -251,15 +255,19 @@
         ],
         [
           "livecockpit_t1",
-          "LC Test: ohne Eckanzeigen"
+          "LC Test: keine Textur"
         ],
         [
           "livecockpit_t2",
-          "LC Test: ohne Bilder"
+          "LC Test: eine Textur"
         ],
         [
           "livecockpit_t3",
-          "LC Test: nur Skala"
+          "LC Test: zwei Texturen"
+        ],
+        [
+          "livecockpit_t4",
+          "LC Test: minimal"
         ],
         [
           "vector",
@@ -331,15 +339,19 @@
         ],
         [
           "livecockpit_t1",
-          "LC Test: ohne Eckanzeigen"
+          "LC Test: keine Textur"
         ],
         [
           "livecockpit_t2",
-          "LC Test: ohne Bilder"
+          "LC Test: eine Textur"
         ],
         [
           "livecockpit_t3",
-          "LC Test: nur Skala"
+          "LC Test: zwei Texturen"
+        ],
+        [
+          "livecockpit_t4",
+          "LC Test: minimal"
         ],
         [
           "vector",
@@ -411,15 +423,19 @@
         ],
         [
           "livecockpit_t1",
-          "LC Test: ohne Eckanzeigen"
+          "LC Test: keine Textur"
         ],
         [
           "livecockpit_t2",
-          "LC Test: ohne Bilder"
+          "LC Test: eine Textur"
         ],
         [
           "livecockpit_t3",
-          "LC Test: nur Skala"
+          "LC Test: zwei Texturen"
+        ],
+        [
+          "livecockpit_t4",
+          "LC Test: minimal"
         ],
         [
           "vector",
@@ -495,15 +511,19 @@
         ],
         [
           "livecockpit_t1",
-          "LC Test: ohne Eckanzeigen"
+          "LC Test: keine Textur"
         ],
         [
           "livecockpit_t2",
-          "LC Test: ohne Bilder"
+          "LC Test: eine Textur"
         ],
         [
           "livecockpit_t3",
-          "LC Test: nur Skala"
+          "LC Test: zwei Texturen"
+        ],
+        [
+          "livecockpit_t4",
+          "LC Test: minimal"
         ],
         [
           "vector",
@@ -579,15 +599,19 @@
         ],
         [
           "livecockpit_t1",
-          "LC Test: ohne Eckanzeigen"
+          "LC Test: keine Textur"
         ],
         [
           "livecockpit_t2",
-          "LC Test: ohne Bilder"
+          "LC Test: eine Textur"
         ],
         [
           "livecockpit_t3",
-          "LC Test: nur Skala"
+          "LC Test: zwei Texturen"
+        ],
+        [
+          "livecockpit_t4",
+          "LC Test: minimal"
         ],
         [
           "vector",

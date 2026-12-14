@@ -2438,7 +2438,7 @@ class HudApp {
             c = this._clientAt(this._connOf(w));
             const base = { target: this.target, klass: w.class || 'content', z: w.z || 0, x: w.x, y: w.y, w: w.w, h: w.h };
             if (IMAGE_TYPES[w.type]) ref = c.image(Object.assign({ iw: w.w, ih: w.h }, w.type === 'nav' ? this._navImage(w) : null, base));
-            else ref = c.effect(Object.assign({ fs: w.type === 'swatch' ? calibration.SWATCH : w.type === 'atext' && w.prop ? shaders.atextp : shaders[w.type] }, base));
+            else ref = c.effect(Object.assign({ fs: w.type === 'swatch' ? calibration.SWATCH : w.type === 'atext' && w.prop ? shaders.atextp : w.type === 'lcp' && w.test && shaders.lcpTest(w.test) ? shaders.lcpTest(w.test).fs : shaders[w.type] }, base));
             if (!ref) { this.log.warn('widget "' + w.id + '": layer refused'); return; }
             this.placed.push({ c, ref, x: w.x, y: w.y, w: w.w, h: w.h });
         }
@@ -2838,24 +2838,10 @@ class HudApp {
         if (!file || !file.box) { this.log.warn('Live Cockpit: scale art "' + w.art + '" missing'); return null; }
         const [, , bw, bh] = file.box;
         const ci = this.clients.indexOf(c);
-        // TEST (Dec 14 2026, KOMBI restart with 0.19.61): "noArt" binds every sampler to one blank 4x4 R8 asset (no
-        // scale images, no RGBA8 dial); "noDial" leaves only the RGBA8 dial out. Remove once found.
-        if (w.test === 'noArt') {
-            const key = ci + ':art:blank';
-            let a = this.atlases.get(key);
-            if (!a) {
-                const aref = c.asset({ target: this.target, format: 'r8', w: 4, h: 4, sampling: 'bilinear' });
-                if (!aref) return null;
-                c.pixels(aref, null, Buffer.alloc(16, 0));
-                a = { ref: aref, bytes: 32 };
-                this.atlases.set(key, a);
-            }
-            ['u_artS', 'u_artR', 'u_band', 'u_dialArt'].forEach((u) => c.bind(ref, u, a.ref));
-            c.uniform(ref, 'u_dialBox', [0, 0, 0, 0]);
-            this.log.info('Live Cockpit TEST noArt: blank 4x4 R8 asset on every sampler');
-            return file.box;
-        }
-        [['u_artS', unit], ['u_artR', 'rpm'], ['u_band', 'band']].forEach(([u, k]) => {
+        // TEST (Dec 14 2026, KOMBI restart): a cut-down shader (shaders.lcpTest) has only some of the samplers
+        const tv = w.test && shaders.lcpTest(w.test), has = (u) => !tv || tv.samplers.indexOf(u) >= 0;
+        if (tv) this.log.info('Live Cockpit TEST ' + w.test + ': samplers ' + (tv.samplers.join(', ') || 'none'));
+        [['u_artS', unit], ['u_artR', 'rpm'], ['u_band', 'band']].filter(([u]) => has(u)).forEach(([u, k]) => {
             const key = ci + ':art:' + w.art + ':' + k;
             let a = this.atlases.get(key);
             if (!a) {
@@ -2872,12 +2858,8 @@ class HudApp {
         });
         // the corner dial (both sides: the battery's is the fuel dial mirrored): RGBA8, white and red lines, the inner
         // line and fill, the level from which they show
-        if (w.test === 'noDial') {
-            const b = this.atlases.get(ci + ':art:' + w.art + ':band');
-            if (b) c.bind(ref, 'u_dialArt', b.ref);
-            c.uniform(ref, 'u_dialBox', [0, 0, 0, 0]);
-            this.log.info('Live Cockpit TEST noDial: no RGBA8 dial asset');
-        } else if (file.dialBox) {
+        if (!has('u_dialArt')) c.uniform(ref, 'u_dialBox', [0, 0, 0, 0]);
+        else if (file.dialBox) {
             const [, , dw, dh] = file.dialBox;
             const key = ci + ':art:' + w.art + ':dial';
             let a = this.atlases.get(key);

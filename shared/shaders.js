@@ -2079,4 +2079,25 @@ void main() {
 }
 `;
 
-module.exports = { shiftbar: SHIFTBAR, arc: ARC, revbar: REVBAR, lights: LIGHTS, fill: FILL, box: BOX, grid: GRID, segbar: SEGBAR, mdash: MDASH, mtach: MTACH, sdash: SDASH, boxes: BOXES, atext: ATEXT, atextp: ATEXTP, meter: METER, gmeter: GMETER, revarc: REVARC, tiles: TILES, ribbon: RIBBON, deco: DECO, mview: MVIEW, vdash: VDASH, lcp: LCP };
+// TEST (Dec 14 2026, the KOMBI restarts as soon as Live Cockpit's lcp layer shows, with or without its images): the lcp
+// shader cut down, to find the part. tex0: no samplers (every texture2D 0); tex1: one sampler (u_artS for every
+// lookup); tex2: two (u_artS, u_artR); min: tex0 without the corner dial and the speed/gear line. Remove once found.
+const LCP_SAMPLERS = ['u_artS', 'u_artR', 'u_band', 'u_dialArt'];
+function lcpTest(name) {
+    const keep = { tex0: [], min: [], tex1: ['u_artS'], tex2: ['u_artS', 'u_artR'] }[name];
+    if (!keep) return null;
+    let fs = LCP;
+    LCP_SAMPLERS.forEach((u) => {
+        if (keep.indexOf(u) >= 0) return;
+        fs = fs.replace(new RegExp('uniform sampler2D ' + u + ';'), '');
+        fs = fs.split('texture2D(' + u + ',').join(keep.length ? 'texture2D(u_artS,' : 'tex0(');
+    });
+    if (!keep.length) fs = fs.replace('float cov(float d)', 'vec4 tex0(vec2 uv) { return vec4(0.0); }\nfloat cov(float d)');
+    if (name === 'min') {
+        const a = fs.indexOf('    // the corner dial (BMW'), b = fs.indexOf('    // the bottom line, on from');
+        fs = fs.slice(0, a) + fs.slice(b);
+    }
+    return { fs, samplers: keep };
+}
+
+module.exports = { lcpTest, shiftbar: SHIFTBAR, arc: ARC, revbar: REVBAR, lights: LIGHTS, fill: FILL, box: BOX, grid: GRID, segbar: SEGBAR, mdash: MDASH, mtach: MTACH, sdash: SDASH, boxes: BOXES, atext: ATEXT, atextp: ATEXTP, meter: METER, gmeter: GMETER, revarc: REVARC, tiles: TILES, ribbon: RIBBON, deco: DECO, mview: MVIEW, vdash: VDASH, lcp: LCP };

@@ -523,11 +523,12 @@ with open(out, 'w') as f:
     f.write('\n')
 print('wrote', out, len(widgets), 'widgets, scale', scale)
 
-# TEST layouts (Dec 14 2026, the KOMBI restarts with 0.19.61 as soon as Live Cockpit shows): the same theme cut down,
+# TEST layouts (Dec 14 2026, the KOMBI restarts with 0.19.61/0.19.62 as soon as Live Cockpit's lcp layer shows): the same theme cut down,
 # to find the part that does it in the car. Remove once found.
-TESTS = [('livecockpit_t1', 'LC Test: ohne Eckanzeigen', lambda ws: [dict(w, test='noDial') if w['type'] == 'lcp' else w for w in ws]),
-         ('livecockpit_t2', 'LC Test: ohne Bilder', lambda ws: [dict(w, test='noArt') if w['type'] == 'lcp' else w for w in ws]),
-         ('livecockpit_t3', 'LC Test: nur Skala', lambda ws: [w for w in ws if w['type'] == 'lcp'])]
+TESTS = [('livecockpit_t1', 'LC Test: keine Textur', lambda ws: [dict(w, test='tex0') if w['type'] == 'lcp' else w for w in ws]),
+         ('livecockpit_t2', 'LC Test: eine Textur', lambda ws: [dict(w, test='tex1') if w['type'] == 'lcp' else w for w in ws]),
+         ('livecockpit_t3', 'LC Test: zwei Texturen', lambda ws: [dict(w, test='tex2') if w['type'] == 'lcp' else w for w in ws]),
+         ('livecockpit_t4', 'LC Test: minimal', lambda ws: [dict(w, test='min') if w['type'] == 'lcp' else w for w in ws])]
 for slug, name, pick in TESTS:
     t = dict(layout, name=name, widgets=pick(widgets))
     t['_about'] = 'TEST, cut from livecockpit.json by tools/gen_livecockpit.py.'

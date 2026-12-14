@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "name": "LC Test: ohne Eckanzeigen",
+  "name": "LC Test: keine Textur",
   "theme": "mdash",
   "mapLive": true,
   "_about": "TEST, cut from livecockpit.json by tools/gen_livecockpit.py.",
@@ -2165,7 +2165,7 @@
       "holeInset": 0,
       "holeChevron": 45,
       "panelRound": 140,
-      "test": "noDial"
+      "test": "tex0"
     },
     {
       "id": "spd_km0",
