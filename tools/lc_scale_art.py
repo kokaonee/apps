@@ -261,3 +261,29 @@ def dial_needle(path, s, f):
     """The dial's needle at arc length s, level f: [root x, y, dx, dy] (a bar DIAL_LEN long from the inner line)."""
     rx, ry = dial_root(path, s); dx, dy = dial_dir(f)
     return [round(rx, 2), round(ry, 2), round(dx, 4), round(dy, 4)]
+
+
+# BMW's M view, the speed and rev scales (M5 photo, Dec 15 2026): a lit line TRACK_IN px inside the scale's line from 0 up
+# to the needle, turning in at 0, and a grey fill inside it (the shader shows both from 0 up to the needle)
+TRACK_IN, TRACK_FILL, TRACK_HW, TRACK_BR, TRACK_FILL_BR = 13.0, 30.0, 1.15, 0.92, 0.3
+
+
+def draw_track(box, path, s0, s1, tail_dir):
+    """The track's image (R8, 0..1) in box: path's inner line from s0 to s1, at s0 a tail along tail_dir (unit)."""
+    F = Canvas(box)
+    k0, k1 = int(np.searchsorted(path.cum, s0)), int(np.searchsorted(path.cum, s1))
+    arc = path.P[k0:k1] + path.N[k0:k1] * TRACK_IN
+    c = arc[0]
+    tail = [(c[0] + tail_dir[0] * t, c[1] + tail_dir[1] * t) for t in np.arange(30.0, 0.0, -1.0)]
+    inner = Path(tail + [tuple(p) for p in arc])
+    Q = np.c_[F.X.ravel(), F.Y.ravel()]
+    d, i = inner.tree.query(Q, distance_upper_bound=TRACK_FILL + 3)
+    ok = np.isfinite(d); ii = np.where(ok, i, 0)
+    rel = Q - inner.P[ii]
+    sd = (rel * inner.N[ii]).sum(1); sa = inner.cum[ii] + (rel * inner.T[ii]).sum(1)
+    inside = ok & (sa > 0) & (sa < inner.total)
+    fade = np.clip(sa / 22.0, 0, 1) * np.clip((inner.total - sa) / 6.0, 0, 1)
+    line = cov(np.abs(sd) - TRACK_HW) * TRACK_BR
+    fill = np.where(sd > 0, TRACK_FILL_BR * (1 - np.clip(sd / TRACK_FILL, 0, 1)) ** 1.4, 0)
+    F.img = np.where(inside, np.maximum(line, fill) * fade, 0).reshape(F.h, F.w)
+    return F.r8()

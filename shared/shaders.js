@@ -2027,8 +2027,9 @@ void main() {
 const LCPART = `// Live Cockpit's scale art over the lcp layer, one layer a side (the rev side mirrored): BMW's M view line, outer line,
 // marks, notches and soft lines, the corner dial, drawn by tools/lc_scale_art.py and composed by hud.js (_lcpArtTex)
 // into one R8 image, 1:1 (sampled nearest): 0..80 white, 88..168 red (the corner dial's reserve; on the rev side the
-// band from the redline on, orange turning red), 176..255 the corner dial's inner line and fill (lit from empty up to
-// its needle); gaps between the ranges, as a read can be a step off. Over it the needles: the scale's, and the corner dial's red bar. Kept like the glyph layers (small
+// band from the redline on, orange turning red), 176..212 the corner dial's inner line and fill (lit from empty up to
+// its needle), 216..255 the scale's lit track and grey fill (from 0 up to the needle); gaps between the ranges, as a
+// read can be a step off. Over it the needles: the scale's, and the corner dial's red bar. Kept like the glyph layers (small
 // shader, one sampler): the KOMBI restarted with the same lookups in the big lcp layer (Dec 14 2026).
 precision highp float;
 varying vec2 v_uv;
@@ -2037,6 +2038,8 @@ uniform vec4 u_size;       // w, h (px), mirrored (1: the rev side), the band's 
 uniform vec4 u_nd;         // the scale's needle: point on the line, direction inwards (box px, left frame; 0: none)
 uniform vec4 u_dn;         // the corner dial's needle: root on its inner line, direction (0: none)
 uniform vec4 u_band;       // the redline's needle: point, direction (the band's start)
+uniform vec4 u_trk;        // the track's order: a point inside the scale, the angle of 0 round it, the sense (+-1)
+uniform vec4 u_trk2;       // 0's point on the line, unused, past this angle (from 0) a pixel counts as before 0
 
 const vec3 WHITE = vec3(0.92, 0.93, 0.95);
 const vec3 RED = vec3(0.95, 0.1, 0.12);
@@ -2060,8 +2063,18 @@ void main() {
             k *= 0.95;
         }
         o = over(o, col, k);
-    } else if (dot(u_dn.zw, u_dn.zw) > 0.25) {
-        o = over(o, vec3(0.62, 0.66, 0.72), clamp((v - 176.0) / 79.0, 0.0, 1.0) * cov(u_dn.w * (q.x - u_dn.x) - u_dn.z * (q.y - u_dn.y) + 2.5));
+    } else if (v < 214.0) {
+        if (dot(u_dn.zw, u_dn.zw) > 0.25)
+            o = over(o, vec3(0.62, 0.66, 0.72), clamp((v - 176.0) / 36.0, 0.0, 1.0) * cov(u_dn.w * (q.x - u_dn.x) - u_dn.z * (q.y - u_dn.y) + 2.5));
+    } else if (dot(u_nd.zw, u_nd.zw) > 0.25) {
+        // the scale's track, lit from 0 up to the needle: by the angle round u_trk.xy, near the needle by its line
+        float tp = mod(u_trk.w * (atan(q.y - u_trk.y, q.x - u_trk.x) - u_trk.z), 6.2831853);
+        float tn = mod(u_trk.w * (atan(u_nd.y - u_trk.y, u_nd.x - u_trk.x) - u_trk.z), 6.2831853);
+        if (tp > u_trk2.w) tp = 0.0;
+        float sz = u_nd.z * (u_trk2.y - u_nd.y) - u_nd.w * (u_trk2.x - u_nd.x);
+        float sp = (u_nd.z * (q.y - u_nd.y) - u_nd.w * (q.x - u_nd.x)) * (sz < 0.0 ? -1.0 : 1.0);
+        float vis = abs(tp - tn) < 0.3 ? clamp(sp + 0.5, 0.0, 1.0) : step(tp, tn);
+        o = over(o, vec3(0.86, 0.88, 0.92), clamp((v - 216.0) / 39.0, 0.0, 1.0) * vis);
     }
     if (dot(u_dn.zw, u_dn.zw) > 0.25) {     // the dial's needle: a red bar from its inner line
         vec2 pa = q - u_dn.xy, ba = u_dn.zw * 58.0;

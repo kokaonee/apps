@@ -4,6 +4,7 @@ Newest first. Dates are when the build was pushed.
 
 ## Dec 15 2026
 
+- **Cluster Themes 0.19.70:** Live Cockpit: the speed and rev needles now pull BMW's lit track as the corner dials do (M5 photo): a bright line 13 px inside the scale's line from 0 up to the needle, turning in at 0, with a grey fill inside it. The scale numbers placed from their marks as on the M5 (offsets measured on the photo's mph and rev numbers, the km/h ones take the mph offsets at their place), Michroma narrowed to BMW's width (0.83), the rev numbers bigger (30 px) as BMW's.
 - **Cluster Themes 0.19.69:** the corner dials' details as on the M5: open notches (the line gives way to the two legs) and deeper (10 px); the full end's leg back down and in at BMW's angle; the soft lines to the numbers start broad and bright; the reserve ends in empty's open notch with its red soft line and glow, no red run-out past it; the dial line a touch finer and greyer than the scale's. No dark rim where a line crosses the dial's fill.
 - **Cluster Themes 0.19.68:** the corner dials' corner in the upper quarter softer, as BMW's: its round now the radius that fits the M5 photo's line best (38 px, 0.3 px off it) instead of 12.
 - **Cluster Themes 0.19.67:** Live Cockpit's corner dials (fuel, battery): the upper quarter as BMW's M view draws it — a straight run down from the full end, a marked corner, a straight run down — instead of an even round (the first trace's smoothing had rounded the corner off). Re-traced on the M5 photo (tools/ref/lc_m5_dial_corner.py).

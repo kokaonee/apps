@@ -79,7 +79,10 @@ CLUSTER_FONTS = [
     # Live Cockpit, OEM look (Dec 3 2026)
     # the scale numbers, speed and gear wide and heavy like BMW's own (user's photos of the G30's sport view, Dec 3):
     # Michroma with extra weight; the small print (values, units) stays Barlow
-    ('l_scale', 'Michroma-Regular.ttf', 22, DIGITS + '/', 2),   # '/': the fuel dial's 1/2
+    # the scale numbers: '/' for the fuel dial's 1/2; narrowed (xs) to BMW's M view (M5 photo: '100' 60 px wide at 21 px
+    # high, Michroma's 72), the rev numbers bigger (30 px high), Dec 15 2026
+    ('l_scale', 'Michroma-Regular.ttf', 22, DIGITS + '/', 2, None, None, '', 0.83),
+    ('l_rpm', 'Michroma-Regular.ttf', 31, DIGITS, 3, None, None, '', 0.92),
     ('l_speed', 'Michroma-Regular.ttf', 80, DIGITS + '-', 4),
     ('l_gear', 'Michroma-Regular.ttf', 74, DIGITS + 'PRNDSM-', 4),
     ('l_val', 'Barlow-Medium.ttf', 30, DIGITS + ':+-. °', 0, None, None, '°'),
@@ -123,12 +126,13 @@ PAD = 2
 ATLAS_W = 1024
 
 
-def bake(out, name, file, size, chars, stroke=0, weight=None, subs=None, tuck=''):
+def bake(out, name, file, size, chars, stroke=0, weight=None, subs=None, tuck='', xs=1.0):
     """stroke: px of extra weight round every glyph (Michroma has one weight). weight: a named instance of a
     variable font (Orbitron: Regular .. Black), for the M theme's squared BMW-style gear, speed and numbers.
     subs: {char: glyph drawn for it} (Orbitron's zero is slashed; the M8's is plain, so its O stands in).
     tuck: characters added to a font after layouts were built on its cell height (° on value / y_val, Nov 7 2026):
-    they don't count towards the cell, and one that rises above it is drawn lower so its top meets the cell's."""
+    they don't count towards the cell, and one that rises above it is drawn lower so its top meets the cell's.
+    xs: horizontal scale of the glyphs (Live Cockpit's scale numbers: Michroma narrowed to BMW's M view, Dec 15 2026)."""
     font = ImageFont.truetype(os.path.join(SRC, file), size)
     if weight: font.set_variation_by_name(weight)
     subs = subs or {}
@@ -152,6 +156,10 @@ def bake(out, name, file, size, chars, stroke=0, weight=None, subs=None, tuck=''
         img = Image.new('L', (w, height), 0)
         ImageDraw.Draw(img).text((PAD - l, PAD - top + drop.get(c, 0)), glyph(c), font=font, fill=255, anchor='ls', stroke_width=stroke, stroke_fill=255)
         shift = (tab - adv) / 2 if c in DIGITS else 0
+        if xs != 1.0:
+            img = img.resize((max(1, round(w * xs)), height), Image.LANCZOS)
+            cells.append((c, img, round((l - PAD + shift) * xs), round((tab if c in DIGITS else adv) * xs)))
+            continue
         cells.append((c, img, round(l - PAD + shift), round(tab if c in DIGITS else adv)))
 
     # simple row packing

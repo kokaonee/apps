@@ -11,6 +11,7 @@ middle as an oval (mapLive). The scale outline is drawn here (CORNERS), the numb
 come from mview.json.
 """
 import json, math, os, sys
+import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lc_scale_art as art
 
@@ -304,6 +305,12 @@ ART = {}
 for name, (n, steps) in (('kmh', (11, 3)), ('mph', (10, 2)), ('rpm', (8, 2))):
     cv = art.Canvas(ART_BOX); art.draw_scale(cv, EXACT, *_marks(n, steps)); ART[name] = art.pack(cv.r8())
 cv = art.Canvas(ART_BOX); art.draw_scale(cv, EXACT, [], [], band=True); ART['band'] = art.pack(cv.r8())
+# the lit track and grey fill from 0 up to the needle (both scales: the rev one is the speed one mirrored); at 0 it turns
+# in, half along the line back, half inwards
+_p0, _n0, _t0 = EXACT.at(scale_s(0))
+_td = np.array([-_t0[0] + _n0[0] * 0.5, -_t0[1] + _n0[1] * 0.5]); _td /= np.linalg.norm(_td)
+ART['track'] = art.pack(art.draw_track(ART_BOX, EXACT, scale_s(0), scale_s(1), _td))
+ART['trackZero'] = [round(v, 1) for v in _p0]
 # the corner dial (fuel; the battery mirrored), BMW's M view: its line from past empty (the bottom) up to the full end's
 # notch (the top); see lc_scale_art.draw_dial
 _dial = json.load(open(os.path.join(HERE, 'ref', 'lc_m5_dial.json')))['points'][::-1]
@@ -378,20 +385,48 @@ for side, x in (('l', ART_LAYER[0]), ('r', W - ART_LAYER[0] - ART_LAYER[2])):
 # the direction of the line's normal (wide numbers sit further in on the steep sides)
 
 
+# where BMW sets the numbers from their marks (M5 photo, Dec 15 2026): each M5 number's centre as an offset from its mark
+# on the line, along the line (t) and in (n); the km/h numbers take the mph ones' offsets at their place on the scale
+_m5l = json.load(open(os.path.join(HERE, 'ref', 'lc_m5_labels.json')))
+
+
+def _frame(f):
+    p, n, t = EXACT.at(scale_s(f))
+    return p, n, t
+
+
+def _offsets(centres, mirror):
+    out = []
+    for k, c in enumerate(centres):
+        f = k / (len(centres) - 1)
+        (x, y), (nx, ny), (tx, ty) = _frame(f)
+        cx, cy = (W - c[0] if mirror else c[0]), c[1]
+        out.append((f, (cx - x) * tx + (cy - y) * ty, (cx - x) * nx + (cy - y) * ny))
+    return out
+
+
+M5_OFF = {'speed': _offsets(_m5l['mph'], False), 'rpm': _offsets(_m5l['rpm'], True)}
+
+
+def _off_at(table, f):
+    fs = [o[0] for o in table]
+    return float(np.interp(f, fs, [o[1] for o in table])), float(np.interp(f, fs, [o[2] for o in table]))
+
+
 def numbers(prefix, labels, toggle=None, right=False):
     out = []
     n = len(labels) - 1
-    m = json.load(open(os.path.join(FONTS, 'l_scale.json'))); m = m.get('metrics', m)
+    font = 'l_rpm' if right else 'l_scale'
+    m = json.load(open(os.path.join(FONTS, font + '.json'))); m = m.get('metrics', m)
+    ch = m['cellHeight']
     for k, t in enumerate(labels):
-        (x, y), _ = at(scale_s(k / n))
-        tv = tick_vec(k / n); tl = math.hypot(*tv); nx, ny = tv[0] / tl, tv[1] / tl
-        # set towards a point in the dial's middle (NUM_TOWARD) rather than straight in from the line: round the tight
-        # outer corner the numbers then keep their spacing, as BMW's (its long marks point the same way)
-        lv = label_vec(k / n)
-        cx, cy = x + tv[0] + lv[0], y + tv[1] + lv[1]     # from the mark's inner end as BMW's number sits from it
+        f = k / n
+        (x, y), (nx, ny), (tx, ty) = _frame(f)
+        ot, on = _off_at(M5_OFF['rpm' if right else 'speed'], f)
+        cx, cy = x + tx * ot + nx * on, y + ty * ot + ny * on
         if right: cx = W - cx
-        w = dict(id='%s%d' % (prefix, k), type='text', z=5, x=int(round(cx - 55)), y=int(round(cy - 13)), w=110, h=27,
-                 text=t, font='l_scale', color='fg', align='center')
+        w = dict(id='%s%d' % (prefix, k), type='text', z=5, x=int(round(cx - 55)), y=int(round(cy - ch / 2)), w=110, h=ch,
+                 text=t, font=font, color='fg', align='center')
         if toggle: w['toggle'] = toggle
         if right: w['conn'] = 1      # the rev numbers on the second connection: the first keeps under 8 layers with
         out.append(w)                # small sheets (else the planner packs big sheets, past the 16 MiB pixel memory)

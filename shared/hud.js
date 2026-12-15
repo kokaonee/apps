@@ -2834,8 +2834,9 @@ class HudApp {
      * Live Cockpit's scale art layer (shaders.js LCPART, one a side, over the lcp layer): its R8 image composed here from
      * hud/scales/<art>.json (tools/lc_scale_art.py: the speed scale in the unit shown or the rev scale and the rev
      * band's place at ART box, the corner dial at its dialBox, all left frame) into the widget's box: 0..80 white,
-     * 88..168 red (the dial's reserve; the rev band from the redline on), 176..255 the dial's inner line and fill (gaps
-     * between: a full white 84 read back as 85 dropped every line's core, Dec 15 2026).
+     * 88..168 red (the dial's reserve; the rev band from the redline on), 176..212 the dial's inner line and fill,
+     * 216..255 the scale's lit track and fill (gaps between: a full white 84 read back as 85 dropped every line's core,
+     * Dec 15 2026).
      * Cached per connection like the glyph atlases.
      */
     _lcpArtTex(w, redLine) {
@@ -2848,13 +2849,18 @@ class HudApp {
         const rev = w.side === 'r', us = this.setting('units') === 'us';
         const sc = r8(rev ? 'rpm' : us ? 'mph' : 'kmh', aw * ah), band = rev ? r8('band', aw * ah) : null;
         if (!sc) { this.log.warn('Live Cockpit: scale art has the wrong size'); return null; }
-        const put = (x, y, kind, v) => {      // kind 0 white, 1 red, 2 fill; the stronger wins (white and red over fill)
+        // kind 0 white, 1 red, 2 the dial's fill, 3 the scale's track (lit line and fill); the stronger wins, white and
+        // red over the fills
+        const RANGE = [[0, 80], [88, 80], [176, 36], [216, 39]];
+        const kindOf = (o) => (o >= 214 ? 3 : o >= 172 ? 2 : o >= 84 ? 1 : 0);
+        const put = (x, y, kind, v) => {
             if (x < 0 || y < 0 || x >= W || y >= H || v <= 0) return;
-            const i = y * W + x, o = out[i], ok = o >= 172 ? 2 : o >= 84 ? 1 : 0, ov = ok === 2 ? (o - 176) / 79 : ok === 1 ? (o - 88) / 80 : o / 80;
-            if (o && (kind === 2 ? ok !== 2 || ov >= v : ok !== 2 && ov >= v)) return;
-            // a faint white or red edge over the dial's fill would cut a dark rim into it: at least as bright as the fill
-            if (ok === 2 && kind !== 2) v = Math.max(v, ov * 0.65);
-            out[i] = kind === 2 ? 176 + Math.round(v * 79) : kind === 1 ? 88 + Math.round(v * 80) : Math.round(v * 80);
+            const i = y * W + x, o = out[i], ok = kindOf(o), ov = (o - RANGE[ok][0]) / RANGE[ok][1];
+            const fillK = (k) => k >= 2;
+            if (o && (fillK(kind) ? !fillK(ok) || ov >= v : !fillK(ok) && ov >= v)) return;
+            // a faint white or red edge over a fill would cut a dark rim into it: at least as bright as the fill
+            if (fillK(ok) && !fillK(kind)) v = Math.max(v, ov * 0.65);
+            out[i] = RANGE[kind][0] + Math.round(Math.min(1, v) * RANGE[kind][1]);
         };
         // the band from the redline on (rev side): beyond the redline's needle line, on the end's side
         const beyond = (px, py) => {
@@ -2863,8 +2869,10 @@ class HudApp {
             const se = dx * (e[1] - ry) - dy * (e[0] - rx), sp = dx * (py - ry) - dy * (px - rx);
             return se * sp > 0;
         };
+        const track = r8('track', aw * ah);
         for (let y = 0; y < ah; y++) for (let x = 0; x < aw; x++) {
             const X = x + ax - bx, Y = y + ay - by, i = y * aw + x;
+            if (track && track[i]) put(X, Y, 3, track[i] / 255);
             const b = band ? band[i] / 255 : 0;
             if (b > 0 && beyond(x + ax + 0.5, y + ay + 0.5)) put(X, Y, 1, b);
             else put(X, Y, 0, sc[i] / 255);
@@ -2901,6 +2909,13 @@ class HudApp {
         const bandLen = red ? Math.abs(red[2] * (e[1] - red[1]) - red[3] * (e[0] - red[0])) : 0;
         c.uniform(ref, 'u_size', [w.w, w.h, w.side === 'r' ? 1 : 0, bandLen]);
         c.uniform(ref, 'u_band', red ? [red[0] - bx, red[1] - by, red[2], red[3]] : [0, 0, 0, 0]);
+        // the track's order round a point inside the scale (its angle grows from 0 to the end; the rest is "before 0")
+        const C = [500, 380], ang = (p) => Math.atan2(p[1] - C[1], p[0] - C[0]);
+        const z = lut.length > 1 ? lcpNeedle(lut, 0) : [0, 0], h = lut.length > 1 ? lcpNeedle(lut, 0.5) : [0, 0];
+        const wrap = (a) => ((a % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+        const sg = wrap(ang(h) - ang(z)) < Math.PI ? 1 : -1, span = wrap(sg * (ang(e) - ang(z)));
+        c.uniform(ref, 'u_trk', [C[0] - bx, C[1] - by, ang(z), sg]);
+        c.uniform(ref, 'u_trk2', [z[0] - bx, z[1] - by, 0, span + (2 * Math.PI - span) / 2]);
         c.uniform(ref, 'u_nd', [0, 0, 0, 0]);
         c.uniform(ref, 'u_dn', [0, 0, 0, 0]);
     }

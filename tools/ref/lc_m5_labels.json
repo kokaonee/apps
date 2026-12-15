@@ -1,0 +1,3 @@
+{"_about": "Centres of the M5 photo's scale numbers (rectified to the layer, lc_m5_curve.json H; measured Dec 15 2026 from the bright glyph boxes). mph: 0..200 by 20 on the left; rpm: 0..8 on the right (layer x, not mirrored). Number heights: mph 21 px ('100' 60 px wide), rpm 30 px.",
+ "mph": [[445.5, 578.5], [342.5, 578.5], [277, 513], [225, 429], [194, 348.5], [255, 265.5], [332.5, 206.5], [421.5, 161.5], [522, 138.5], [620.5, 126.5], [718.5, 122.5]],
+ "rpm": [[1492, 578.5], [1605, 559.5], [1678, 457.5], [1720.5, 353], [1669, 264.5], [1577, 196], [1466.5, 154.5], [1347.5, 137.5], [1222.5, 128]]}
