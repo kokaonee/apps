@@ -320,7 +320,11 @@ import numpy as np
 from scipy.ndimage import gaussian_filter1d
 _w = np.clip((DIAL.P[:, 0] - 92.0) / 12.0, 0, 1)[:, None] * (DIAL.P[:, 1] > 560)[:, None]
 DIAL = art.Path(DIAL.P * (1 - _w) + gaussian_filter1d(DIAL.P, 14, axis=0, mode='nearest') * _w)
-DIAL_LABELS = {'1': (66, 470), '1/2': (102, 543), '0': (157, 597)}          # their centres (photo)
+DIAL_LABELS = {'1': (69.5, 470), '1/2': (102, 543), '0': (157, 597)}        # their centres (photo; '1' set off by our
+                                                                              # wider 1's half, Dec 15 2026)
+# the battery dial's numbers where BMW sets the right corner dial's (the M5's oil gauge, measured Dec 15 2026; screen
+# px): the three-figure top one lower and further in than a mirrored '1' would sit, clear of the line and the end notch
+SOC_LABELS = {'100': (1838, 481.5), '50': (1816, 544.5), '0': (1763.5, 597.5)}
 _dq = [DIAL.s_of(153.5, 638.6), DIAL.s_of(88, 624), DIAL.s_of(45, 573), DIAL.s_of(14, 510), DIAL.total]   # 0, 1/4 .. 1
 
 
@@ -523,7 +527,8 @@ for i, (t, tb) in enumerate((('1', '100'), ('1/2', '50'), ('0', '0'))):
     cx, cy = DIAL_LABELS[t]
     widgets.append(dict(id='fuel%d' % i, type='text', z=5, x=int(round(cx - 40)), y=int(round(cy - 13)), w=80, h=27, text=t,
                         font='l_scale', color='fg', align='center'))
-    widgets.append(dict(id='soc%d' % i, type='text', z=5, x=int(round(W - cx - 45)), y=int(round(cy - 13)), w=90, h=27, text=tb,
+    bx, by = SOC_LABELS[tb]
+    widgets.append(dict(id='soc%d' % i, type='text', z=5, x=int(round(bx - 45)), y=int(round(by - 13)), w=90, h=27, text=tb,
                         font='l_scale', color='fg', align='center'))
 widgets.append(dict(oil['oil_icon'], id='soc_icon', icon='battery', x=1872, y=604, w=36, h=30))
 widgets += [A('soc_val', 1882, 408, 3, '{{hvSoc}}', 'k_lab', DIG, conn=2, prop=True), T('soc_unit', 1886, 408, 24, 32, '%', 'k_lab', align='left')]

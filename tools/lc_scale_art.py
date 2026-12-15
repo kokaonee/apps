@@ -228,7 +228,7 @@ def draw_dial(box, path, s_of_f):
     (x, y), (nx, ny), (tx, ty) = path.at(s1)
     tip = (x + nx * 10.7 - tx * 2.6, y + ny * 10.7 - ty * 2.6)
     W.seg((x, y), tip, DIAL_TENT_HW, 1.0)
-    _soft(W, tip, dial_dir(1.0), DIAL_SOFT * 0.65)
+    _soft(W, tip, dial_dir(1.0), DIAL_SOFT * 0.5)      # short: BMW's ends before the '1'
     # the reserve: red from 1/8 down to empty's open notch, nothing past it but a red soft line and glow
     R.along(_piece(path, s0 + DIAL_TENT_HALF, s8 - 1.5), 0.0, LINE_HW, 0.9)
     rt = _tent(R, path, s0)
