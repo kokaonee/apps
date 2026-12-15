@@ -2,6 +2,10 @@
 
 Newest first. Dates are when the build was pushed.
 
+## Dec 15 2026
+
+- **Cluster Themes 0.19.65:** Live Cockpit's M view runs in the car (0.19.64 stable, lines clean, needle flush on the marks, fuel and battery right, rev band from the set redline): the fallback test layout "LC Test: ohne Skalenbild" removed.
+
 ## Dec 14 2026
 
 - **Cluster Themes 0.19.64:** fix for the cluster restart since 0.19.59: the car's tests showed that any texture lookup in Live Cockpit's big scale layer restarts the KOMBI (one tiny blank image included), while the layer without lookups runs. The scale art (line, marks, corner dials) and the needles now sit in two small layers above it, one a side, each with one R8 image (composed in the app: white, red, dial fill) and a short shader, as the glyph layers that have always run; the big layer has no samplers any more. Test layouts removed; "LC Test: ohne Skalenbild" (no art layers) stays as a fallback for now.

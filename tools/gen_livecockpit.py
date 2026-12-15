@@ -532,11 +532,3 @@ with open(out, 'w') as f:
     json.dump(layout, f, indent=2, ensure_ascii=False)
     f.write('\n')
 print('wrote', out, len(widgets), 'widgets, scale', scale)
-
-# TEST layout (Dec 14 2026): the same without the scale art layers, in case those still restart the KOMBI. Remove once
-# the art layers ran in the car.
-t = dict(layout, name='LC Test: ohne Skalenbild', widgets=[w for w in widgets if w['type'] != 'lcpart'])
-t['_about'] = 'TEST, cut from livecockpit.json by tools/gen_livecockpit.py.'
-with open(os.path.join(LAYOUTS, 'livecockpit_t1.json'), 'w') as f:
-    json.dump(t, f, indent=2, ensure_ascii=False)
-    f.write('\n')
