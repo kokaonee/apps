@@ -178,20 +178,31 @@ def _from(path, s):
     return Path(path.P[int(np.searchsorted(path.cum, s)):])
 
 
-def _soft(cv, tip, d, length, br=LONG_BR):
+DIAL_TENT_DEPTH, DIAL_TENT_HALF, DIAL_TENT_HW = 10.0, 3.4, 1.3   # the dial's notches: open (the line gives way), deeper
+DIAL_SOFT_HW, DIAL_SOFT_BR = 1.5, 0.92
+DIAL_LINE_HW, DIAL_LINE_BR = 1.05, 0.9                         # BMW's dial line a touch finer and greyer than the scale's                          # the soft lines start broad and bright (M5 photo)
+
+
+def _soft(cv, tip, d, length, br=DIAL_SOFT_BR):
     end = (tip[0] + d[0] * length, tip[1] + d[1] * length)
-    mid = (tip[0] + d[0] * length * 0.7, tip[1] + d[1] * length * 0.7)
-    cv.seg(tip, mid, LONG_HW, br, LONG_HW * 0.8, 0.12 * br / LONG_BR)
-    cv.seg(mid, end, LONG_HW * 0.8, 0.12 * br / LONG_BR, LONG_HW * 0.7, 0.0)
-    cv.seg(tip, mid, 2.6, LONG_GLOW, 2.0, 0.0, pad=8)
+    mid = (tip[0] + d[0] * length * 0.45, tip[1] + d[1] * length * 0.45)
+    cv.seg(tip, mid, DIAL_SOFT_HW, br, 1.0, br * 0.35)
+    cv.seg(mid, end, 1.0, br * 0.35, 0.6, 0.0)
+    cv.seg(tip, mid, 3.0, LONG_GLOW * 1.4, 2.2, 0.0, pad=8)
 
 
 def _tent(cv, path, s):
+    """An open notch: legs from the line at s -/+ DIAL_TENT_HALF in to a tip (the line itself leaves the gap)."""
     (x, y), (nx, ny), (tx, ty) = path.at(s)
-    tip = (x + nx * TENT_DEPTH, y + ny * TENT_DEPTH)
+    tip = (x + nx * DIAL_TENT_DEPTH, y + ny * DIAL_TENT_DEPTH)
     for sg in (-1, 1):
-        cv.seg((x + tx * TENT_HALF * sg, y + ty * TENT_HALF * sg), tip, TENT_HW, 1.0)
+        (bx, by), _, _ = path.at(s + sg * DIAL_TENT_HALF)
+        cv.seg((bx, by), tip, DIAL_TENT_HW, 1.0)
     return tip
+
+
+def _piece(path, a, b):
+    return Path(path.P[int(np.searchsorted(path.cum, a)):int(np.searchsorted(path.cum, b)) + 1])
 
 
 def dial_root(path, s):
@@ -205,20 +216,25 @@ def draw_dial(box, path, s_of_f):
     and fill (the shader shows it on the needle's empty side)."""
     s0, s8, s1 = s_of_f(0), s_of_f(0.125), path.total
     W, R, F = Canvas(box), Canvas(box), Canvas(box)
-    W.along(_from(path, s8 + 1.5), 0.0, LINE_HW, 1.0)
+    sh = s_of_f(0.5)
+    W.along(_piece(path, s8 + 1.5, sh - DIAL_TENT_HALF), 0.0, DIAL_LINE_HW, DIAL_LINE_BR)
+    W.along(_piece(path, sh + DIAL_TENT_HALF, s1), 0.0, DIAL_LINE_HW, DIAL_LINE_BR)
     W.along(_from(path, s0 - 5.0), DIAL_OUTER_SD, OUTER_HW, OUTER_BR)
     for f in (0.25, 0.75):
         (x, y), (nx, ny), _ = path.at(s_of_f(f))
         W.seg((x + nx * MINOR_IN, y + ny * MINOR_IN), (x + nx * MINOR_LEN, y + ny * MINOR_LEN), MINOR_HW, MINOR_BR)
-    _soft(W, _tent(W, path, s_of_f(0.5)), dial_dir(0.5), DIAL_SOFT)
-    # the full end: the line turns in to the notch's tip
+    _soft(W, _tent(W, path, sh), dial_dir(0.5), DIAL_SOFT * 1.25)
+    # the full end: the line turns back down and in to the notch's tip (BMW: a long leg, ~45 degrees)
     (x, y), (nx, ny), (tx, ty) = path.at(s1)
-    tip = (x + nx * TENT_DEPTH - tx * TENT_HALF, y + ny * TENT_DEPTH - ty * TENT_HALF)
-    W.seg((x, y), tip, TENT_HW, 1.0)
-    _soft(W, tip, dial_dir(1.0), DIAL_SOFT * 0.8)
-    # the reserve: red up to 1/8, past empty fading out; empty's notch and soft line red
-    R.along(path.cut(s8 - 1.5), 0.0, LINE_HW, 0.9, fade_start=s0 - 2.0)
-    _soft(R, _tent(R, path, s0), dial_dir(0.0), DIAL_SOFT * 0.85, 0.8)
+    tip = (x + nx * 10.7 - tx * 2.6, y + ny * 10.7 - ty * 2.6)
+    W.seg((x, y), tip, DIAL_TENT_HW, 1.0)
+    _soft(W, tip, dial_dir(1.0), DIAL_SOFT * 0.65)
+    # the reserve: red from 1/8 down to empty's open notch, nothing past it but a red soft line and glow
+    R.along(_piece(path, s0 + DIAL_TENT_HALF, s8 - 1.5), 0.0, LINE_HW, 0.9)
+    rt = _tent(R, path, s0)
+    _soft(R, rt, dial_dir(0.0), DIAL_SOFT * 0.9, 0.8)
+    d0 = dial_dir(0.0)
+    R.seg((rt[0] + d0[0] * 2, rt[1] + d0[1] * 2 + 4), (rt[0] + d0[0] * 26, rt[1] + d0[1] * 26 + 5), 4.0, 0.16, 2.0, 0.0, pad=6)
     # the inner line: along the line DIAL_INNER px in, at empty turning out along the needle's direction there
     cs = s0 - 6.0
     (cx, cy) = dial_root(path, cs)

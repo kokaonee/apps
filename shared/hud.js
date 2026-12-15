@@ -2852,6 +2852,8 @@ class HudApp {
             if (x < 0 || y < 0 || x >= W || y >= H || v <= 0) return;
             const i = y * W + x, o = out[i], ok = o >= 172 ? 2 : o >= 84 ? 1 : 0, ov = ok === 2 ? (o - 176) / 79 : ok === 1 ? (o - 88) / 80 : o / 80;
             if (o && (kind === 2 ? ok !== 2 || ov >= v : ok !== 2 && ov >= v)) return;
+            // a faint white or red edge over the dial's fill would cut a dark rim into it: at least as bright as the fill
+            if (ok === 2 && kind !== 2) v = Math.max(v, ov * 0.65);
             out[i] = kind === 2 ? 176 + Math.round(v * 79) : kind === 1 ? 88 + Math.round(v * 80) : Math.round(v * 80);
         };
         // the band from the redline on (rev side): beyond the redline's needle line, on the end's side

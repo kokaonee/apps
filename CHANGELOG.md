@@ -4,6 +4,7 @@ Newest first. Dates are when the build was pushed.
 
 ## Dec 15 2026
 
+- **Cluster Themes 0.19.69:** the corner dials' details as on the M5: open notches (the line gives way to the two legs) and deeper (10 px); the full end's leg back down and in at BMW's angle; the soft lines to the numbers start broad and bright; the reserve ends in empty's open notch with its red soft line and glow, no red run-out past it; the dial line a touch finer and greyer than the scale's. No dark rim where a line crosses the dial's fill.
 - **Cluster Themes 0.19.68:** the corner dials' corner in the upper quarter softer, as BMW's: its round now the radius that fits the M5 photo's line best (38 px, 0.3 px off it) instead of 12.
 - **Cluster Themes 0.19.67:** Live Cockpit's corner dials (fuel, battery): the upper quarter as BMW's M view draws it — a straight run down from the full end, a marked corner, a straight run down — instead of an even round (the first trace's smoothing had rounded the corner off). Re-traced on the M5 photo (tools/ref/lc_m5_dial_corner.py).
 - **Cluster Themes 0.19.66:** Live Cockpit: every scale line's bright core was dropped since 0.19.64 (its value sat on the edge between white and red in the art layers' image and could read back as red with no strength), leaving the lines as thin double or dotted edges, the corner dials most visibly. Gaps between the value ranges now; the lines are solid again, as BMW's.
