@@ -2833,8 +2833,9 @@ class HudApp {
     /**
      * Live Cockpit's scale art layer (shaders.js LCPART, one a side, over the lcp layer): its R8 image composed here from
      * hud/scales/<art>.json (tools/lc_scale_art.py: the speed scale in the unit shown or the rev scale and the rev
-     * band's place at ART box, the corner dial at its dialBox, all left frame) into the widget's box: 0..84 white,
-     * 85..169 red (the dial's reserve; the rev band from the redline on), 170..255 the dial's inner line and fill.
+     * band's place at ART box, the corner dial at its dialBox, all left frame) into the widget's box: 0..80 white,
+     * 88..168 red (the dial's reserve; the rev band from the redline on), 176..255 the dial's inner line and fill (gaps
+     * between: a full white 84 read back as 85 dropped every line's core, Dec 15 2026).
      * Cached per connection like the glyph atlases.
      */
     _lcpArtTex(w, redLine) {
@@ -2849,9 +2850,9 @@ class HudApp {
         if (!sc) { this.log.warn('Live Cockpit: scale art has the wrong size'); return null; }
         const put = (x, y, kind, v) => {      // kind 0 white, 1 red, 2 fill; the stronger wins (white and red over fill)
             if (x < 0 || y < 0 || x >= W || y >= H || v <= 0) return;
-            const i = y * W + x, o = out[i], ok = o >= 170 ? 2 : o >= 85 ? 1 : 0, ov = ok === 2 ? (o - 170) / 85 : ok === 1 ? (o - 85) / 84 : o / 84;
+            const i = y * W + x, o = out[i], ok = o >= 172 ? 2 : o >= 84 ? 1 : 0, ov = ok === 2 ? (o - 176) / 79 : ok === 1 ? (o - 88) / 80 : o / 80;
             if (o && (kind === 2 ? ok !== 2 || ov >= v : ok !== 2 && ov >= v)) return;
-            out[i] = kind === 2 ? 170 + Math.round(v * 85) : kind === 1 ? 85 + Math.round(v * 84) : Math.round(v * 84);
+            out[i] = kind === 2 ? 176 + Math.round(v * 79) : kind === 1 ? 88 + Math.round(v * 80) : Math.round(v * 80);
         };
         // the band from the redline on (rev side): beyond the redline's needle line, on the end's side
         const beyond = (px, py) => {

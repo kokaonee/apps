@@ -4,6 +4,7 @@ Newest first. Dates are when the build was pushed.
 
 ## Dec 15 2026
 
+- **Cluster Themes 0.19.66:** Live Cockpit: every scale line's bright core was dropped since 0.19.64 (its value sat on the edge between white and red in the art layers' image and could read back as red with no strength), leaving the lines as thin double or dotted edges, the corner dials most visibly. Gaps between the value ranges now; the lines are solid again, as BMW's.
 - **Cluster Themes 0.19.65:** Live Cockpit's M view runs in the car (0.19.64 stable, lines clean, needle flush on the marks, fuel and battery right, rev band from the set redline): the fallback test layout "LC Test: ohne Skalenbild" removed.
 
 ## Dec 14 2026

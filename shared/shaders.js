@@ -2026,9 +2026,9 @@ void main() {
 
 const LCPART = `// Live Cockpit's scale art over the lcp layer, one layer a side (the rev side mirrored): BMW's M view line, outer line,
 // marks, notches and soft lines, the corner dial, drawn by tools/lc_scale_art.py and composed by hud.js (_lcpArtTex)
-// into one R8 image, 1:1 (sampled nearest): 0..84 white, 85..169 red (the corner dial's reserve; on the rev side the
-// band from the redline on, orange turning red), 170..255 the corner dial's inner line and fill (lit from empty up to
-// its needle). Over it the needles: the scale's, and the corner dial's red bar. Kept like the glyph layers (small
+// into one R8 image, 1:1 (sampled nearest): 0..80 white, 88..168 red (the corner dial's reserve; on the rev side the
+// band from the redline on, orange turning red), 176..255 the corner dial's inner line and fill (lit from empty up to
+// its needle); gaps between the ranges, as a read can be a step off. Over it the needles: the scale's, and the corner dial's red bar. Kept like the glyph layers (small
 // shader, one sampler): the KOMBI restarted with the same lookups in the big lcp layer (Dec 14 2026).
 precision highp float;
 varying vec2 v_uv;
@@ -2050,9 +2050,9 @@ void main() {
     vec2 q = u_size.z > 0.5 ? vec2(u_size.x - p.x, p.y) : p;
     float v = floor(texture2D(u_art, q / u_size.xy).r * 255.0 + 0.5);
     vec4 o = vec4(0.0);
-    if (v < 84.5) o = over(o, WHITE, v / 84.0);
-    else if (v < 169.5) {
-        float k = (v - 85.0) / 84.0;
+    if (v < 84.0) o = over(o, WHITE, min(v / 80.0, 1.0));
+    else if (v < 172.0) {
+        float k = clamp((v - 88.0) / 80.0, 0.0, 1.0);
         vec3 col = RED;
         if (dot(u_band.zw, u_band.zw) > 0.25 && q.y < 370.0) {
             float d = abs(u_band.z * (q.y - u_band.y) - u_band.w * (q.x - u_band.x));
@@ -2061,7 +2061,7 @@ void main() {
         }
         o = over(o, col, k);
     } else if (dot(u_dn.zw, u_dn.zw) > 0.25) {
-        o = over(o, vec3(0.62, 0.66, 0.72), (v - 170.0) / 85.0 * cov(u_dn.w * (q.x - u_dn.x) - u_dn.z * (q.y - u_dn.y) + 2.5));
+        o = over(o, vec3(0.62, 0.66, 0.72), clamp((v - 176.0) / 79.0, 0.0, 1.0) * cov(u_dn.w * (q.x - u_dn.x) - u_dn.z * (q.y - u_dn.y) + 2.5));
     }
     if (dot(u_dn.zw, u_dn.zw) > 0.25) {     // the dial's needle: a red bar from its inner line
         vec2 pa = q - u_dn.xy, ba = u_dn.zw * 58.0;
