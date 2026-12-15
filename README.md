@@ -66,7 +66,7 @@ These are unofficial apps made by hobbyists. They are not made, approved or supp
 
 - [cauliflowermossgrape/idrive7-apps](https://github.com/cauliflowermossgrape/idrive7-apps): the MGU App Kit (MIT) these apps are built on, and the Redline app the shift scoring comes from (Redline's HUD by [@biscotit](https://github.com/biscotit)).
 - [robertnisipeanu/idrive-apps](https://github.com/robertnisipeanu/idrive-apps): cluster-render, which draws on the HUD and the cluster.
-- Barlow, Michroma and Orbitron typefaces (SIL Open Font License).
+- Barlow, Michroma, Orbitron and Saira typefaces (SIL Open Font License).
 
 ## Licence
 

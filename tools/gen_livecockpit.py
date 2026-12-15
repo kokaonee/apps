@@ -468,17 +468,17 @@ widgets += [
     # no pixel upload, so they keep up with the needles (CPU text lagged on the car). Cells: the font's widest advance
     # + 2 (s_speed 82 x 68, s_gear 87 x 65 with just their characters), right edge / centre where the text widgets had them
     dict(A('speed', 626, 404 - cell('l_speed', '0123456789-')[1], 3, '{{speed}}', 'l_speed', '0123456789-'), rate=1),
-    T('speed_unit', 634, 374, 100, 29, '{{u:speedLc}}', 's_unit', 'dim'),   # beside the figure's foot
+    T('speed_unit', 634, 374, 100, 29, '{{u:speedLc}}', 'lc_unit', 'dim'),   # beside the figure's foot
     # the gear over the right line, the drive mode under it
     dict(A('gear', 1350 - cell('l_gear', 'PRND0123456789-')[0] / 2, 402 - cell('l_gear', 'PRND0123456789-')[1], 1, '{{gearnum}}', 'l_gear', 'PRND0123456789-', align='left'), align='center', rate=1, hotWhen='now'),
-    T('mode', 1230, 424, 300, 29, '{{mode}}', 's_label', 'dim', 'center'),
+    T('mode', 1230, 424, 300, 29, '{{mode}}', 'lc_label', 'dim', 'center'),
     # under the speed line: cruise control / limiter and its set speed ("CC 120", "LIM 120"); under the drive mode:
     # AUTO H (green while it holds the car). Empty while off.
-    T('cruise', 380, 424, 246, 29, '{{cruise}}', 's_label', 'fg', 'center', colorFrom='cruise'),
-    T('autoh', 1310, 462, 140, 29, '{{autoH}}', 's_label', 'fg', 'center', colorFrom='autoH', conn=1),
-    T('rpm_unit', 1170, 586, 220, 29, '1/min x 1000', 's_unit', 'dim', 'center', conn=1),
-    T('scale_unit', 570, 586, 140, 29, '{{u:speedLc}}', 's_unit', 'dim', 'center'),
-    T('badge', 810, 70, 300, 29, '{{badge}}', 's_unit', 'dim', 'center'),
+    T('cruise', 380, 424, 246, 29, '{{cruise}}', 'lc_label', 'fg', 'center', colorFrom='cruise'),
+    T('autoh', 1310, 462, 140, 29, '{{autoH}}', 'lc_label', 'fg', 'center', colorFrom='autoH', conn=1),
+    T('rpm_unit', 1170, 586, 220, 29, '1/min x 1000', 'lc_unit', 'dim', 'center', conn=1),
+    T('scale_unit', 570, 586, 140, 29, '{{u:speedLc}}', 'lc_unit', 'dim', 'center'),
+    T('badge', 810, 70, 300, 29, '{{badge}}', 'lc_unit', 'dim', 'center'),
 ]
 
 # the bracket gauges, left to right: coolant, oil | gearbox (EGS), consumption; the value centred over the top, the name
@@ -515,7 +515,7 @@ mid = (BAR[2] + BAR[3]) / 2
 ax = W - bar_x(BAR[3], BAR2[0], BAR2[1]) + BAR2[1] * along(BAR[3]) / 2 + 20    # clear of the gauge's lower end, which leans out
 widgets += [T('cons_avg_sym', round(ax), round(mid) - 30, 24, 32, 'Ø', 'k_lab', align='left'),
             A('cons_avg', round(ax) + 26, round(mid) - 30, 4, '{{consAvg}}', 'k_lab', DIG, align='left', conn=2, prop=True),
-            T('cons_avg_u', round(ax), round(mid) + 4, 150, 29, '{{u:cons}}', 's_unit', 'dim', 'left')]
+            T('cons_avg_u', round(ax), round(mid) + 4, 150, 29, '{{u:cons}}', 'lc_unit', 'dim', 'left')]
 
 # the corner dials (BMW's M view, the lines in the scale art): fuel on the left, the hybrid battery mirrored on the right;
 # their numbers where BMW's are (centres measured on the M5 photo)
@@ -542,9 +542,9 @@ for w in mv['widgets']:
 widgets += [
     A('strip_out', 1756, 680, 4, '{{ambient}}', 'l_val', '+-0123456789.', z=3, stripRow='r', prop=True),
     A('strip_range', 266, 680, 4, '{{range}}', 'l_val', DIG, z=3, stripRow='l', prop=True),
-    S('strip_range_u', 272, 676, 36, 29, '{{u:distLc}}', 's_unit', 'dim', 'left', 'l'),
+    S('strip_range_u', 272, 676, 36, 29, '{{u:distLc}}', 'lc_unit', 'dim', 'left', 'l'),
     A('strip_time', 504, 680, 5, '{{time}}', 'l_val', '0123456789:-', z=3, stripRow='l', prop=True),
-    S('strip_ampm', 510, 676, 35, 29, '{{ampmLc}}', 's_unit', 'dim', 'left', 'l'),
+    S('strip_ampm', 510, 676, 35, 29, '{{ampmLc}}', 'lc_unit', 'dim', 'left', 'l'),
 ]
 
 # connections (cluster-render draws 8 layers on each): the right half's text and icons on the second one, so that the

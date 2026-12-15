@@ -75,17 +75,20 @@ CLUSTER_FONTS = [
     ('s_label', 'BarlowSemiCondensed-SemiBold.ttf', 30, UPPER + DIGITS + ' .'),
     ('s_gl', 'Michroma-Regular.ttf', 21, DIGITS + '/', 1),
     # Live Cockpit: the bracket gauges' labels and values, German umlauts included (ÖL, GETRIEBE)
-    ('k_lab', 'Barlow-Medium.ttf', 24, UPPER + LOWER + DIGITS + 'ÄÖÜäöüØ°%/.:+- ', 0, None, None, 'Ø'),   # Ø: the average consumption (tucked, the cell keeps its height)
+    ('k_lab', 'Saira-Var.ttf', 24, UPPER + LOWER + DIGITS + 'ÄÖÜäöüØ°%/.:+- ', 0, 'Medium', None, 'Ø'),   # Saira since Dec 15 2026 (the whole layout, BMW's M look)   # Ø: the average consumption (tucked, the cell keeps its height)
     # Live Cockpit, OEM look (Dec 3 2026)
     # the scale numbers, speed and gear wide and heavy like BMW's own (user's photos of the G30's sport view, Dec 3):
     # Michroma with extra weight; the small print (values, units) stays Barlow
-    # the scale numbers: '/' for the fuel dial's 1/2; narrowed (xs) to BMW's M view (M5 photo: '100' 60 px wide at 21 px
-    # high, Michroma's 72), the rev numbers bigger (30 px high), Dec 15 2026
-    ('l_scale', 'Michroma-Regular.ttf', 22, DIGITS + '/', 2, None, None, '', 0.83),
-    ('l_rpm', 'Michroma-Regular.ttf', 31, DIGITS, 3, None, None, '', 0.92),
-    ('l_speed', 'Michroma-Regular.ttf', 80, DIGITS + '-', 4),
-    ('l_gear', 'Michroma-Regular.ttf', 74, DIGITS + 'PRNDSM-', 4),
-    ('l_val', 'Barlow-Medium.ttf', 30, DIGITS + ':+-. °', 0, None, None, '°'),
+    # the scale numbers ('/' for the fuel dial's 1/2), the rev numbers (30 px high), speed and gear: Saira (SIL OFL, the
+    # free face nearest BMW's M numbers by outline on the M5 photo, Dec 15 2026), widened 1.2 as BMW's
+    ('l_scale', 'Saira-Var.ttf', 30, DIGITS + '/', 0, 'Bold', None, '', 1.2),
+    ('l_rpm', 'Saira-Var.ttf', 42, DIGITS, 0, 'Bold', None, '', 1.2),
+    ('l_speed', 'Saira-Var.ttf', 99, DIGITS + '-', 0, 'Bold', None, '', 1.2),
+    ('l_gear', 'Saira-Var.ttf', 92, DIGITS + 'PRNDSM-', 0, 'Bold', None, '', 1.2),
+    ('l_val', 'Saira-Var.ttf', 31, DIGITS + ':+-. °', 0, 'Medium', None, '°'),
+    # Live Cockpit's own units and labels (s_unit / s_label stay Barlow for Sport, M view, Vector), cell heights as theirs
+    ('lc_unit', 'Saira-Var.ttf', 26, LOWER + UPPER + DIGITS + '°/-. ', 0, 'Medium'),
+    ('lc_label', 'Saira-Var.ttf', 30, UPPER + DIGITS + ' .', 0, 'SemiBold'),
     ('l_gl', 'Barlow-Medium.ttf', 22, DIGITS + '/'),
     # Vector: the music panel's song title and artist (any printable ASCII: a song's text is folded to it, hud.js
     # mediaText), the ring gauges' numbers and labels, the track time
@@ -126,6 +129,9 @@ PAD = 2
 ATLAS_W = 1024
 
 
+PROP_DIGITS = {'l_scale'}    # scale numbers set with the digits' own widths (BMW's '100' is tight)
+
+
 def bake(out, name, file, size, chars, stroke=0, weight=None, subs=None, tuck='', xs=1.0):
     """stroke: px of extra weight round every glyph (Michroma has one weight). weight: a named instance of a
     variable font (Orbitron: Regular .. Black), for the M theme's squared BMW-style gear, speed and numbers.
@@ -155,12 +161,12 @@ def bake(out, name, file, size, chars, stroke=0, weight=None, subs=None, tuck=''
         w = r - l + 2 * PAD
         img = Image.new('L', (w, height), 0)
         ImageDraw.Draw(img).text((PAD - l, PAD - top + drop.get(c, 0)), glyph(c), font=font, fill=255, anchor='ls', stroke_width=stroke, stroke_fill=255)
-        shift = (tab - adv) / 2 if c in DIGITS else 0
+        shift = (tab - adv) / 2 if c in DIGITS and name not in PROP_DIGITS else 0
         if xs != 1.0:
             img = img.resize((max(1, round(w * xs)), height), Image.LANCZOS)
-            cells.append((c, img, round((l - PAD + shift) * xs), round((tab if c in DIGITS else adv) * xs)))
+            cells.append((c, img, round((l - PAD + shift) * xs), round((tab if c in DIGITS and name not in PROP_DIGITS else adv) * xs)))
             continue
-        cells.append((c, img, round(l - PAD + shift), round(tab if c in DIGITS else adv)))
+        cells.append((c, img, round(l - PAD + shift), round(tab if c in DIGITS and name not in PROP_DIGITS else adv)))
 
     # simple row packing
     x = y = 0
