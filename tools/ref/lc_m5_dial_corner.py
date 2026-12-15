@@ -45,9 +45,9 @@ ref['corner_note'] = 'upper quarter re-traced on the photo, Dec 15 2026 (tools/r
 json.dump(ref, open(P, 'w'))
 print('moved', np.abs(off * w).max().round(2), 'px max')
 
-# The photo is soft (the corner reads ~40 px round on it, BMW's own art is crisper): rebuild the upper quarter as BMW
-# draws it, a straight run from the full end, a tight corner (radius CORNER_R), a straight run down, then the trace.
-CORNER_R = 12.0
+# Rebuild the upper quarter as BMW draws it: a straight run from the full end, a round corner, a straight run down,
+# then the trace; the corner's radius the one that fits the photo's line best (r 12 read too hard in the car's view,
+# Dec 15 2026: BMW's turn is soft).
 b = new
 
 
@@ -59,19 +59,32 @@ def fit_line(sel):
 
 c1, u1 = fit_line((b[:, 1] > 455) & (b[:, 1] < 476))
 c2, u2 = fit_line((b[:, 1] > 494) & (b[:, 1] < 507))
-A = np.c_[u1, -u2]; t = np.linalg.solve(A, c2 - c1); V = c1 + u1 * t[0]          # the corner's vertex
-phi = np.arccos(np.clip(u1 @ u2, -1, 1)); k = CORNER_R * np.tan(phi / 2)
-T1, T2 = V - u1 * k, V + u2 * k                                                     # where the round starts / ends
-nrm = (u2 - u1); nrm /= np.linalg.norm(nrm); C = V + nrm * CORNER_R / np.cos(phi / 2)
-a1, a2 = np.arctan2(*(T1 - C)[::-1]), np.arctan2(*(T2 - C)[::-1])
-if a2 - a1 > np.pi: a2 -= 2 * np.pi
-if a1 - a2 > np.pi: a2 += 2 * np.pi
-arc = [C + CORNER_R * np.array([np.cos(a), np.sin(a)]) for a in np.linspace(a1, a2, 24)]
-top = [T1 - u1 * s for s in np.arange(np.linalg.norm(T1 - b[0]) // 1, 0, -1.0)]    # from the trace's top down to T1
-j = int(np.argmin(np.where(b[:, 1] > T2[1] + 6, np.abs((b - T2) @ np.array([-u2[1], u2[0]])), 1e9)))
-down = [T2 + u2 * s for s in np.arange(1.0, (b[j] - T2) @ u2, 1.0)]
-pts = np.array(top + arc + down + list(b[j:]))
+def build(CORNER_R):
+    A = np.c_[u1, -u2]; t = np.linalg.solve(A, c2 - c1); V = c1 + u1 * t[0]          # the corner's vertex
+    phi = np.arccos(np.clip(u1 @ u2, -1, 1)); k = CORNER_R * np.tan(phi / 2)
+    T1, T2 = V - u1 * k, V + u2 * k                                                     # where the round starts / ends
+    nrm = (u2 - u1); nrm /= np.linalg.norm(nrm); C = V + nrm * CORNER_R / np.cos(phi / 2)
+    a1, a2 = np.arctan2(*(T1 - C)[::-1]), np.arctan2(*(T2 - C)[::-1])
+    if a2 - a1 > np.pi: a2 -= 2 * np.pi
+    if a1 - a2 > np.pi: a2 += 2 * np.pi
+    arc = [C + CORNER_R * np.array([np.cos(a), np.sin(a)]) for a in np.linspace(a1, a2, 24)]
+    top = [T1 - u1 * s for s in np.arange(np.linalg.norm(T1 - b[0]) // 1, 0, -1.0)]    # from the trace's top down to T1
+    j = int(np.argmin(np.where(b[:, 1] > T2[1] + 6, np.abs((b - T2) @ np.array([-u2[1], u2[0]])), 1e9)))
+    down = [T2 + u2 * s for s in np.arange(1.0, (b[j] - T2) @ u2, 1.0)]
+    pts = np.array(top + arc + down + list(b[j:]))
+    return pts, V, phi
+
+
+from scipy.spatial import cKDTree
+sel = (b[:, 1] > 468) & (b[:, 1] < 508)
+def err(r):
+    pts = build(r)[0]
+    return float(np.sqrt(np.mean(cKDTree(pts).query(b[sel])[0] ** 2)))
+errs = {r: err(r) for r in range(6, 61, 2)}
+CORNER_R = float(min(errs, key=errs.get))
+print('corner radius by the photo:', CORNER_R, 'rms %.2f px' % errs[CORNER_R], {r: round(e, 2) for r, e in errs.items() if r % 6 == 0})
+pts, V, phi = build(CORNER_R)
 ref['points'] = pts.round(2).tolist()
 ref['corner'] = {'vertex': V.round(2).tolist(), 'radius': CORNER_R, 'turn_deg': round(float(np.degrees(phi)), 1)}
 json.dump(ref, open(P, 'w'))
-print('corner at', V.round(1), 'turn', round(float(np.degrees(phi)), 1), 'deg, joins the trace at', b[j].round(1))
+print('corner at', V.round(1), 'turn', round(float(np.degrees(phi)), 1), 'deg, radius', CORNER_R)
