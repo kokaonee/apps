@@ -2,6 +2,10 @@
 
 Newest first. Dates are when the build was pushed.
 
+## Dec 18 2026
+
+- **Cluster Themes 0.19.73:** Live Cockpit comes up faster: its static numbers, labels and units are drawn into the two scale art images (sent once, R8, kept between builds) instead of image sheets, and far-apart changing texts get small sheets of their own. What a build sends shrinks from ~4.9 MB of sheets to ~0.2 MB, pixel memory from 11.7 to 2.8 MiB. The rev needle follows the engine quicker (50 ms filter; the rpm readout keeps 120 ms). The rebuild log line gives the build time, and each sheet its box and widgets.
+
 ## Dec 15 2026
 
 - **Cluster Themes 0.19.72:** Live Cockpit set in Saira (SIL OFL) throughout — scale and rev numbers, speed and gear, values, labels and units. Of 20 free faces Saira came nearest BMW's M numbers by outline on the M5 photo (BMW's own face is licensed, not ours to copy). The numbers widened 1.2 and bold as BMW's, the scale numbers set at their own widths (BMW's '100' is tight); Sport, M view and Vector keep their fonts.

@@ -320,6 +320,7 @@ const MAP_SLOT = [416, 120, 1088, 480];
 const PIXEL_BYTES = 16 * 1024 * 1024;   // cluster-render's pixel memory for every app's images together (CompositorLimits.pixel_bytes)
 const SHEET_AREA_FRAC = 4;       // the first sheet size limit: 1/4 of the target area (see the header)
 const TICK_MS = 50;              // 20 Hz: shift bar and gauges
+const RPM_NEEDLE_MS = 50;        // Live Cockpit's rev needle filter (the readout keeps 120 ms)
 const TEXT_MS = 200;             // text re-draws at most 5 times a second (what BMW's own readouts do)
 const TARGET_SIZES = { hud: [800, 480], panel: [1920, 720] };
 const MODE_KEY = { comfort: 'inComfort', sport: 'inSport', eco: 'inEco' };
@@ -2194,6 +2195,7 @@ class HudApp {
 
     _rebuildInner() {
         if (!this.client.ready) return; // the 'ready' handler calls us again
+        const t0 = Date.now();
         if (this._vehKeep()) return;
         this._layerRefs().forEach((r) => r.c.drop(r.ref));
         this.placed = [];
@@ -2249,8 +2251,10 @@ class HudApp {
         // Copies, since the strip row's connection is set below.
         const keepStrip = this.setting('keepStrip') === true;
         const shown = layout.widgets.filter((w) => !(w.toggle && !this._toggleOn(w.toggle)) && !(w.themes && w.themes.indexOf(this.themeName) < 0)
-            && !(keepStrip && w.stripRow))
+            && !(keepStrip && w.stripRow) && !w.inArt)
             .map((w) => (w.stripRow ? Object.assign({}, w) : w));
+        // static texts drawn into a Live Cockpit art layer's image ("inArt": its side), not into image sheets
+        this.artLabels = layout.widgets.filter((w) => w.inArt && !(w.toggle && !this._toggleOn(w.toggle)));
         this.shown = shown;              // for a scale to find its rev bar (driver camera wings)
         this._setNeeds(shown);
         // plan the layers first (a sheet's size is only known once every member is placed), then make them
@@ -2320,7 +2324,7 @@ class HudApp {
         px += atlasBytes;
         this.pixelBytes = px;
         const n = this._layerRefs().length, counts = this._connCounts(plan);
-        this.log.info('layout "' + layout.name + '": ' + shown.length + ' widgets, ' + this._layerCount(n) + ' (' + effects + ' effects, ' +
+        this.log.info('layout "' + layout.name + '": built in ' + (Date.now() - t0) + ' ms; ' + shown.length + ' widgets, ' + this._layerCount(n) + ' (' + effects + ' effects, ' +
             sheets + ' image sheets' + (own ? ', ' + own + ' own image layers' : '') + ')' +
             (counts.length > 1 ? ' on ' + counts.length + ' connections (' + counts.join(' + ') + ')' : '') + ', sheet limit ' +
             (maxPx === Infinity ? 'unlimited' : maxPx + ' px') + ', whole-sheet writes ' + bytes + ' bytes, pixel memory ' + mib(px) + ' of 16 MiB' +
@@ -2382,6 +2386,7 @@ class HudApp {
         s.ref = ref; s.c = c; s.ci = s.conn;
         this.placed.push({ c, ref, x: s.x, y: s.y, w: s.w, h: s.h });
         s.buf = Buffer.alloc(s.w * s.h * 4, 0);
+        this.log.info('sheet ' + s.klass + '/' + s.z + ' at ' + s.x + ',' + s.y + ' ' + s.w + 'x' + s.h + ' on connection ' + (s.conn + 1) + ': ' + s.members.map((w) => w.id).join(' '));
         this.sheets.push(s);
         s.members.forEach((w) => this._guard('widget ' + w.id, () => this._create(w, s)));
         const buf = s.buf;
@@ -2877,6 +2882,20 @@ class HudApp {
             if (b > 0 && beyond(x + ax + 0.5, y + ay + 0.5)) put(X, Y, 1, b);
             else put(X, Y, 0, sc[i] / 255);
         }
+        // the static numbers of this side (rebuild: this.artLabels), as their text widgets would draw them; the rev side's
+        // mirrored into the left frame (its layer shows the image mirrored)
+        const SW = this.size[0];
+        (this.artLabels || []).filter((t) => t.inArt === w.side).forEach((t) => {
+            let m;
+            try { m = textRaster.mask(t.w, t.h, this._resolve(t.text), { font: t.font, align: t.align, spacing: t.spacing }); } catch (e) { return; }
+            const tc = color(this.theme, t.color || 'fg'), br = Math.max(tc[0], tc[1], tc[2]) / 255;   // white, as bright
+            for (let y = 0; y < t.h; y++) for (let x = 0; x < t.w; x++) {
+                const a = m[y * t.w + x];
+                if (!a) continue;
+                const X = rev ? SW - 1 - (t.x + x) : t.x + x;
+                put(X - bx, t.y + y - by, 0, a / 255 * br);
+            }
+        });
         if (file.dialBox) {
             const [dx0, dy0, dw, dh] = file.dialBox, d = r8('dial', dw * dh * 4);
             if (d) for (let y = 0; y < dh; y++) for (let x = 0; x < dw; x++) {
@@ -2892,7 +2911,8 @@ class HudApp {
         const lut = lcp && Array.isArray(lcp.w.needle) ? lcp.w.needle : [];
         const [redFrom] = this._redMarks(MVIEW_RPM);
         const red = w.side === 'r' && lut.length > 1 ? lcpNeedle(lut, redFrom) : null;
-        const key = ci + ':lcpart:' + w.id + ':' + this.setting('units') + ':' + (red ? redFrom.toFixed(4) : '');
+        const labels = (this.artLabels || []).filter((t) => t.inArt === w.side).map((t) => t.id + '=' + this._resolve(t.text) + '/' + color(this.theme, t.color || 'fg').join('.')).join(',');
+        const key = ci + ':lcpart:' + w.id + ':' + this.setting('units') + ':' + (red ? redFrom.toFixed(4) : '') + ':' + labels;
         let a = this.atlases.get(key);
         if (!a) {
             const buf = this._lcpArtTex(w, red);
@@ -3080,8 +3100,10 @@ class HudApp {
         const raw = isNum(test) ? test : this.car.data().rpm;
         const dt = this.lastTickT ? Math.min(500, now - this.lastTickT) : 0;
         this.lastTickT = now;
-        if (!isNum(raw)) { this.rpmF = null; this.rpmShown = null; return; }
+        if (!isNum(raw)) { this.rpmF = null; this.rpmN = null; this.rpmShown = null; return; }
         this.rpmF = isNum(this.rpmF) ? this.rpmF + (raw - this.rpmF) * (1 - Math.exp(-dt / 120)) : raw;
+        // Live Cockpit's rev needle: a quicker filter (Dec 18 2026: the needle felt sluggish behind the engine)
+        this.rpmN = isNum(this.rpmN) ? this.rpmN + (raw - this.rpmN) * (1 - Math.exp(-dt / RPM_NEEDLE_MS)) : raw;
         if (!isNum(this.rpmShown) || Math.abs(this.rpmF - this.rpmShown) >= 40) this.rpmShown = Math.max(0, Math.round(this.rpmF / 50) * 50);
     }
 
@@ -3401,7 +3423,7 @@ class HudApp {
             x.c.uniform(x.ref, 'u_dn', d);
         } else if (w.type === 'lcp') {
             const us = this.setting('units') === 'us';
-            const sp = this._raw('speed'), rpm = this._raw('rpm'), fuel = this._raw('fuel'), soc = this._raw('hvSoc');
+            const sp = this._raw('speed'), rpm = isNum(this.rpmN) ? this.rpmN : this._raw('rpm'), fuel = this._raw('fuel'), soc = this._raw('hvSoc');
             const oil = this._raw('oil'), gt = this._raw('gearT'), cool = this._raw('coolant'), cons = this._raw('cons');
             const limC = Number(this.setting('warnCoolant')) || 0;
             const q = (v) => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000;
